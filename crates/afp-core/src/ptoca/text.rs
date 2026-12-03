@@ -222,6 +222,43 @@ pub struct EmbeddedFont {
     pub substitutable: bool,
 }
 
+impl EmbeddedFont {
+    /// `(pel, advance)`: the page units per raster pel, and the advance of
+    /// each byte of `data` in page units, from the font's own metrics.
+    fn raster_advances(&self, data: &[u8], size: i64, upi: f64) -> (f64, Vec<i64>) {
+        let pel = if self.resolution != 0 {
+            upi / self.resolution as f64
+        } else {
+            size as f64 / (if self.ref_height != 0 { self.ref_height } else { 1 }) as f64
+        };
+        let em = if self.point_size != 0.0 { py_round(self.point_size / 72.0 * upi) } else { size };
+        let default_adv = py_round(0.5 * em as f64).max(1);
+        let scaled = |v: i64| {
+            if self.relative_metrics { py_round(v as f64 / 1000.0 * em as f64) } else { py_round(v as f64 * pel) }
+        };
+        let advances = data
+            .iter()
+            .map(|b| match self.cp_map.get(b).and_then(|g| self.glyphs.get(g)) {
+                Some(g) if g.char_increment != 0 => scaled(g.char_increment).max(1),
+                _ => default_adv,
+            })
+            .collect();
+        (pel, advances)
+    }
+
+    /// The width of `data` set in this raster font, in page units, when the
+    /// font covers it: what a substitute font's text must span.
+    pub fn raster_width(&self, data: &[u8], size: i64, upi: f64) -> Option<i64> {
+        if self.glyphs.is_empty()
+            || data.is_empty()
+            || !TextState::embed_covers(data, self, |g| self.glyphs.contains_key(g))
+        {
+            return None;
+        }
+        Some(self.raster_advances(data, size, upi).1.iter().sum())
+    }
+}
+
 /// Minimum fraction of a run's bytes that must resolve to embedded glyphs.
 const EMBED_COVERAGE_MIN: f64 = 0.7;
 /// Raster glyphs are only drawn for display-size fonts by default, or for
@@ -357,6 +394,9 @@ impl TextState {
         {
             return;
         }
+        // The file's own metrics, when its raster font is embedded but drawn
+        // with a substitute: the run spans exactly what it spans in print.
+        let exact_width = emb.and_then(|e| e.raster_width(p, size, page.units_per_inch as f64));
         let nchars = text.chars().count() as i64;
         if let Some(wrap) = self.wrap_width
             && self.i > 0
@@ -413,11 +453,16 @@ impl TextState {
                     src: self.field_offset,
                     fit: true,
                     space_width: sw,
+                    width: exact_width,
                     notes,
                 });
             } else {
                 page.truncated = true;
             }
+        }
+        if let Some(w) = exact_width {
+            self.i += w;
+            return;
         }
         // Advance the pen: glyphs by the flat estimate, spaces by SVI.
         let n_space = text.chars().filter(|&c| c == ' ').count() as f64;
@@ -505,30 +550,24 @@ impl TextState {
         }
         self.record_embedded_text(page, data, emb);
         let (ox, oy, rot) = self.oriented_origin();
-        let upi = page.units_per_inch as f64;
-        let pel = if emb.resolution != 0 {
-            upi / emb.resolution as f64
-        } else {
-            size as f64 / (if emb.ref_height != 0 { emb.ref_height } else { 1 }) as f64
-        };
-        let em = if emb.point_size != 0.0 { py_round(emb.point_size / 72.0 * upi) } else { size };
-        let default_adv = py_round(0.5 * em as f64).max(1);
+        let (pel, advances) = emb.raster_advances(data, size, page.units_per_inch as f64);
+        let em =
+            if emb.point_size != 0.0 { py_round(emb.point_size / 72.0 * page.units_per_inch as f64) } else { size };
         let recolor =
             if !self.color.is_empty() && self.color != DEFAULT_COLOR { Some(self.color.clone()) } else { None };
         let scaled = |v: i64| {
             if emb.relative_metrics { py_round(v as f64 / 1000.0 * em as f64) } else { py_round(v as f64 * pel) }
         };
         let mut lx = 0i64;
-        for b in data {
+        for (b, &adv) in data.iter().zip(&advances) {
             if page.images.len() >= MAX_RUNS_PER_PAGE {
                 page.truncated = true;
                 break;
             }
             let Some(glyph) = emb.cp_map.get(b).and_then(|g| emb.glyphs.get(g)) else {
-                lx += default_adv;
+                lx += adv;
                 continue;
             };
-            let adv = if glyph.char_increment == 0 { default_adv } else { scaled(glyph.char_increment) };
             if !glyph.png.is_empty() && glyph.height > 0 && glyph.width > 0 {
                 let w = py_round(glyph.width as f64 * pel).max(1);
                 let h = py_round(glyph.height as f64 * pel).max(1);
@@ -540,7 +579,7 @@ impl TextState {
                 img.rotate = rot;
                 page.images.push(img);
             }
-            lx += adv.max(1);
+            lx += adv;
         }
         self.i += lx;
         true
@@ -609,6 +648,39 @@ impl TextState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn raster_font(increments: &[(u8, &str, i64)]) -> EmbeddedFont {
+        let glyph = |gcgid: &str, inc: i64| RasterGlyph {
+            gcgid: gcgid.into(),
+            width: 1,
+            height: 1,
+            char_increment: inc,
+            png: Arc::new(Vec::new()),
+            baseline_offset: 0,
+            left_bearing: 0,
+        };
+        EmbeddedFont {
+            cp_map: Arc::new(increments.iter().map(|(b, g, _)| (*b, g.to_string())).collect()),
+            glyphs: Arc::new(increments.iter().map(|(_, g, i)| (g.to_string(), glyph(g, *i))).collect()),
+            ref_height: 1,
+            outline_glyphs: None,
+            units_per_em: 0,
+            codec: None,
+            resolution: 300,
+            point_size: 10.0,
+            relative_metrics: false,
+            substitutable: true,
+        }
+    }
+
+    #[test]
+    fn raster_width_follows_the_font_metrics() {
+        // 300 dpi on a 1440 page: 4.8 page units per pel. "1" 23 pels, " " 10.
+        let font = raster_font(&[(0x31, "CHU00049", 23), (0x20, "CHU00032", 10)]);
+        assert_eq!(font.raster_width(b"1 1", 200, 1440.0), Some(110 + 48 + 110));
+        // Bytes the font does not cover: no exact width.
+        assert_eq!(font.raster_width(b"xyz", 200, 1440.0), None);
+    }
 
     #[test]
     fn chained_sequences() {

@@ -191,6 +191,9 @@ pub struct TextRun {
     pub fit: bool,
     /// SVI space width in L-units.
     pub space_width: Option<i64>,
+    /// Exact width in L-units, from the file's own font metrics, when the
+    /// text is drawn with a substitute font: the render stretches it to fit.
+    pub width: Option<i64>,
     pub notes: Vec<FidelityNote>,
 }
 
@@ -209,6 +212,7 @@ impl TextRun {
             src: None,
             fit: true,
             space_width: None,
+            width: None,
             notes: Vec::new(),
         }
     }

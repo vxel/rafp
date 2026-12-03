@@ -232,8 +232,13 @@ fn page_svg(page: &Page, ids: bool) -> String {
             String::new()
         };
         // An explicit SVI space width wins over the next-run estimate.
-        let ws = word_spacing(run);
-        let width = if ws.is_empty() { fit(&page.texts, i) } else { ws };
+        let width = if let Some(w) = run.width.filter(|&w| w > 0) {
+            // The width the file's own font gives the run beats any estimate.
+            format!(" textLength=\"{w}\" lengthAdjust=\"spacingAndGlyphs\"")
+        } else {
+            let ws = word_spacing(run);
+            if ws.is_empty() { fit(&page.texts, i) } else { ws }
+        };
         // SVG drops leading and trailing spaces and collapses inner runs, but
         // in AFP each one moves the pen: " Bru" placed after "10" must not
         // touch it.
@@ -301,6 +306,17 @@ mod tests {
         let svg = page_to_svg(&page);
         assert!(svg.contains("<text xml:space=\"preserve\" x=\"0\" y=\"100\""), "{svg}");
         assert!(svg.contains("<text x=\"0\" y=\"200\""), "{svg}");
+    }
+
+    #[test]
+    fn exact_width_beats_the_estimate() {
+        let mut page = Page::default();
+        let mut run = TextRun::new(0, 100, "abcdef");
+        run.width = Some(500);
+        page.texts.push(run);
+        page.texts.push(TextRun::new(800, 100, "next"));
+        let svg = page_to_svg(&page);
+        assert!(svg.contains("textLength=\"500\" lengthAdjust=\"spacingAndGlyphs\""), "{svg}");
     }
 
     #[test]
