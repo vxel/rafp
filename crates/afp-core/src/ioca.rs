@@ -17,7 +17,7 @@
 use std::collections::BTreeMap;
 
 use crate::ccitt::decode_g4;
-use crate::png::pack_png;
+use crate::png::{pack_bilevel_png, pack_png};
 use crate::util::{be_uint, find_bytes, u16_at};
 
 pub const COMPRESSION_MMR: u8 = 0x01;
@@ -256,7 +256,7 @@ pub fn image_blob(img: &IocaImage) -> Option<(&'static str, Vec<u8>)> {
             }
             // IOCA bilevel: 1 = mark (black). PNG grayscale: 0 = black.
             let inverted: Vec<u8> = raw.iter().map(|b| b ^ 0xFF).collect();
-            Some(("image/png", pack_png(w as u32, h as u32, 1, 0, row_bytes, &inverted)))
+            Some(("image/png", pack_bilevel_png(w as u32, h as u32, row_bytes, &inverted)))
         }
         8 => {
             if raw.len() < w * h {

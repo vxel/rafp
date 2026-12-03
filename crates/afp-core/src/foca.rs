@@ -25,7 +25,7 @@ use crate::cff::CffFont;
 use crate::codepages::ebcdic;
 use crate::outline::Glyph;
 use crate::parser::{ResourceScope, StructuredField, sf};
-use crate::png::pack_png;
+use crate::png::pack_bilevel_png;
 use crate::type1::Type1Font;
 use crate::util::{fmt_g, is_printable, py_repr, py_strip, s16_at, u16_at, u32_at};
 
@@ -133,7 +133,7 @@ fn glyph_png(pattern: &[u8], width: u32, height: u32) -> Option<Vec<u8>> {
             *b = p ^ 0xFF;
         }
     }
-    Some(pack_png(width, height, 1, 0, row_bytes, &out))
+    Some(pack_bilevel_png(width, height, row_bytes, &out))
 }
 
 fn decode_raster_glyphs(fnc: &[u8], fni: &[u8], fnm: &[u8], fng: &[u8]) -> Vec<RasterGlyph> {

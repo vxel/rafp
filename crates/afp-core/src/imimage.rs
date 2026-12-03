@@ -8,7 +8,7 @@
 //!
 //! Reference: MO:DCA Reference, AFPC-0004-10, Appendix C.
 
-use crate::png::pack_png;
+use crate::png::pack_bilevel_png;
 use crate::util::{be_uint, u16_at};
 
 const MAX_IM_PIXELS: usize = 8_000_000;
@@ -121,7 +121,7 @@ pub fn decode_im_image(iid: &[u8], cells: &[(Option<Vec<u8>>, Vec<u8>)]) -> Opti
     }
     // IM pel 1 = toned (black); PNG grayscale 0 = black — invert.
     let inverted: Vec<u8> = bitmap.iter().map(|b| b ^ 0xFF).collect();
-    let png = pack_png(xsize as u32, ysize as u32, 1, 0, row_bytes, &inverted);
+    let png = pack_bilevel_png(xsize as u32, ysize as u32, row_bytes, &inverted);
     Some(ImImage { width: xsize, height: ysize, resolution, png })
 }
 

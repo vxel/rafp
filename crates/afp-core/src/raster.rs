@@ -201,4 +201,36 @@ mod tests {
             assert!(boxes.contains_key("t0"));
         }
     }
+
+    #[test]
+    fn bilevel_white_shows_what_lies_under() {
+        let r = Rasterizer::new();
+        let mut page = Page::with_size(1440, 720, 1440);
+        // A red band, then a 2-pel bilevel image over it: left pel black, right pel white.
+        page.rules.push(Rule {
+            x: 0,
+            y: 0,
+            length: 1440,
+            thickness: 720,
+            axis: crate::model::RuleAxis::Inline,
+            color: "#ff0000".into(),
+            src: None,
+        });
+        let png = std::sync::Arc::new(crate::png::pack_bilevel_png(2, 1, 1, &[0x40]));
+        page.images.push(crate::model::ImageRef::new(0, 0, 720, 360, "image/png", png.clone()));
+        // The same as a glyph recolored blue.
+        let mut glyph = crate::model::ImageRef::new(0, 360, 720, 360, "image/png", png);
+        glyph.recolor = Some("#0000ff".into());
+        page.images.push(glyph);
+        let pix = r.render(&r.parse(&page_to_svg_with_ids(&page)).unwrap(), 0.1).unwrap();
+        let rgb = |x, y| {
+            let p = pix.pixel(x, y).unwrap();
+            (p.red(), p.green(), p.blue())
+        };
+        assert_eq!(rgb(10, 10), (0, 0, 0)); // black pel
+        assert_eq!(rgb(60, 10), (255, 0, 0)); // white pel: the band shows
+        let (red, green, blue) = rgb(10, 50); // recolored pel, filter rounding aside
+        assert!(red <= 2 && green <= 2 && blue >= 253, "{:?}", (red, green, blue));
+        assert_eq!(rgb(60, 50), (255, 0, 0)); // white pel of the glyph
+    }
 }
