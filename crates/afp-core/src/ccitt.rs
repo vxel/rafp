@@ -4,6 +4,9 @@
 //! coding with IBM framing: the first scan line is coded 1D (Modified
 //! Huffman) after a leading EOL, a switch EOL follows, and the rest is 2D.
 //!
+//! IOCA X'82' is plain T.6: no EOL, every line 2D, the first against an
+//! imaginary white line. [`decode_g4`] reads both, the EOLs being optional.
+//!
 //! [`decode_g4`] returns rows of `(width + 7) / 8` bytes, MSB first, with
 //! 1 = black — the IOCA convention for an uncompressed bilevel image.
 
@@ -398,7 +401,7 @@ fn decode_2d_line(bits: &mut Bits, refl: &[i64], width: i64) -> Vec<i64> {
     cur
 }
 
-/// Decode an IBM MMR (IOCA X'01') stream to a 1-bpp raster, 1 = black.
+/// Decode an IBM MMR (IOCA X'01') or plain T.6 (IOCA X'82') stream to a 1-bpp raster, 1 = black.
 ///
 /// Always returns `(width + 7) / 8 * height` bytes; decoding stops early
 /// and pads with white on malformed data rather than failing.
@@ -496,7 +499,22 @@ pub(crate) mod tests {
         bits += "0000000000010";
         let mut refl = changing_elements(&rows[0]);
         refl.extend([w, w]);
-        for row in &rows[1..] {
+        encode_2d_rows(&mut bits, refl, &rows[1..], width);
+        pack_bits(bits)
+    }
+
+    /// Test-only pure T.6 encoder (IOCA X'82'): every line 2D, no EOL, the
+    /// first one against an imaginary white line.
+    pub fn encode_t6(rows: &[Vec<u8>], width: usize) -> Vec<u8> {
+        let w = width as i64;
+        let mut bits = String::new();
+        encode_2d_rows(&mut bits, vec![w, w], rows, width);
+        pack_bits(bits)
+    }
+
+    fn encode_2d_rows(bits: &mut String, mut refl: Vec<i64>, rows: &[Vec<u8>], width: usize) {
+        let w = width as i64;
+        for row in rows {
             let mut cur = changing_elements(row);
             cur.extend([w, w]);
             let (mut a0, mut color, mut ci) = (-1i64, 0usize, 0usize);
@@ -515,25 +533,28 @@ pub(crate) mod tests {
                 }
                 let a1 = cur.get(ci).copied().unwrap_or(w);
                 if b2 < a1 {
-                    bits += mode_bits(Mode::Pass);
+                    *bits += mode_bits(Mode::Pass);
                     a0 = b2;
                 } else if (a1 - b1).abs() <= 3 {
-                    bits += mode_bits(Mode::Vertical((a1 - b1) as i32));
+                    *bits += mode_bits(Mode::Vertical((a1 - b1) as i32));
                     a0 = a1;
                     color ^= 1;
                 } else {
                     let a2 = cur.get(ci + 1).copied().unwrap_or(w);
                     let start = a0.max(0);
-                    bits += mode_bits(Mode::Horizontal);
-                    bits += &run_bits(a1 - start, color == 0);
-                    bits += &run_bits(a2 - a1, color == 1);
+                    *bits += mode_bits(Mode::Horizontal);
+                    *bits += &run_bits(a1 - start, color == 0);
+                    *bits += &run_bits(a2 - a1, color == 1);
                     a0 = a2;
                 }
             }
             refl = changing_elements(row);
             refl.extend([w, w]);
         }
-        while bits.len() % 8 != 0 {
+    }
+
+    fn pack_bits(mut bits: String) -> Vec<u8> {
+        while !bits.len().is_multiple_of(8) {
             bits.push('0');
         }
         bits.as_bytes().chunks(8).map(|c| u8::from_str_radix(std::str::from_utf8(c).unwrap(), 2).unwrap()).collect()
@@ -589,6 +610,15 @@ pub(crate) mod tests {
             let raw = decode_g4(&encode_g4(&rows, width), width, height);
             assert_eq!(to_rows(&raw, width, height), rows);
         }
+    }
+
+    #[test]
+    fn decodes_plain_t6_without_eol() {
+        let (width, height) = (24, 12);
+        let rows: Vec<Vec<u8>> =
+            (0..height).map(|y| (0..width).map(|x| u8::from((x + y) % 5 == 0 || y == 3)).collect()).collect();
+        let raw = decode_g4(&encode_t6(&rows, width), width, height);
+        assert_eq!(to_rows(&raw, width, height), rows);
     }
 
     #[test]

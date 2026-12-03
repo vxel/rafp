@@ -217,11 +217,15 @@ pub struct EmbeddedFont {
     pub resolution: i64,
     pub point_size: f64,
     pub relative_metrics: bool,
+    /// A system font can stand in for it (its typeface is known). Without
+    /// one (a bar code or symbol font), its own glyphs are drawn at any size.
+    pub substitutable: bool,
 }
 
 /// Minimum fraction of a run's bytes that must resolve to embedded glyphs.
 const EMBED_COVERAGE_MIN: f64 = 0.7;
-/// Raster glyphs are only drawn for display-size fonts by default.
+/// Raster glyphs are only drawn for display-size fonts by default, or for
+/// fonts no system font can stand in for.
 const EMBED_MIN_POINT_SIZE: f64 = 20.0;
 
 /// Font tables shared by every page's interpreter (filled by MDR/MCF fields
@@ -491,7 +495,7 @@ impl TextState {
         force: bool,
         sh: &SharedFonts,
     ) -> bool {
-        let small = emb.point_size < EMBED_MIN_POINT_SIZE;
+        let small = emb.point_size < EMBED_MIN_POINT_SIZE && emb.substitutable;
         if small && !sh.embed_small_fonts && !force {
             return false;
         }

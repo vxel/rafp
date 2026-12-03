@@ -8,7 +8,7 @@ use serde::Serialize;
 use crate::codepages::{Codec, codec_for_codepage_name, ebcdic, ebcdic_strip};
 use crate::foca::{decode_name, describe_foca_field, parse_coded_fonts};
 use crate::model::{Page, ResourceKind};
-use crate::parser::{AfpParseError, StructuredField, TYPE_BEGIN, TYPE_END, parse_fields, sf};
+use crate::parser::{AfpParseError, ResourceScope, StructuredField, TYPE_BEGIN, TYPE_END, parse_fields, sf};
 use crate::ptoca::{decode_trn, extract_pages, parse_control_sequences, parse_mpo, parse_pgd, parse_ptd};
 use crate::triplets::{
     MCF_FORMAT_1, MCF_FORMAT_2, RESOURCE_KINDS, TripletRow, describe_field, mcf_coded_fonts, mcf_font_resources,
@@ -157,7 +157,15 @@ pub fn missing_resources(fields: &[StructuredField]) -> Vec<MissingResource> {
     }
     let embedded = |kind: ResourceKind| -> IndexSet<String> {
         let sid = embed_field(kind);
-        fields.iter().filter(|f| f.sf_id == sid).filter_map(|f| f.token_name()).filter(|t| !t.is_empty()).collect()
+        let mut scope = ResourceScope::default();
+        fields
+            .iter()
+            .filter_map(|f| {
+                scope.track(f);
+                if f.sf_id == sid { scope.name(f) } else { None }
+            })
+            .filter(|t| !t.is_empty())
+            .collect()
     };
     let embedded_cf_norm: IndexSet<String> = embedded(ResourceKind::CodedFont).iter().map(|n| norm_cf(n)).collect();
     let mut missing = Vec::new();

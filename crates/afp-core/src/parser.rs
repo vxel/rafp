@@ -380,6 +380,28 @@ impl StructuredField {
     }
 }
 
+/// The resource (BRS...ERS) a field sits in, to name a resource whose own
+/// Begin field carries no name: Quadient Inspire, for one, names its fonts
+/// and code pages on the BRS and leaves the BFN, BCF and BCP blank.
+#[derive(Debug, Default)]
+pub struct ResourceScope(Option<String>);
+
+impl ResourceScope {
+    /// Follow `f`: entering or leaving a resource.
+    pub fn track(&mut self, f: &StructuredField) {
+        match f.sf_id {
+            sf::BRS => self.0 = f.token_name().filter(|n| !n.is_empty()),
+            sf::ERS => self.0 = None,
+            _ => {}
+        }
+    }
+
+    /// The name of Begin field `f`: its own, else the enclosing resource's.
+    pub fn name(&self, f: &StructuredField) -> Option<String> {
+        f.token_name().filter(|n| !n.is_empty()).or_else(|| self.0.clone())
+    }
+}
+
 /// Returned when a file does not parse as AFP: what is wrong, and the
 /// offset of the structured field where it was found.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -480,6 +502,26 @@ mod tests {
             parse_fields(&[0x5A, 0x00, 0x20, 0xD3, 0xA8, 0xA8, 0, 0, 0]).unwrap_err().to_string(),
             "structured field at offset 0 has bad length 32"
         );
+    }
+
+    #[test]
+    fn blank_begin_takes_the_resource_name() {
+        let c0000001 = [0xC3, 0xF0, 0xF0, 0xF0, 0xF0, 0xF0, 0xF0, 0xF1];
+        let mut bytes = sf(sf::BRS, &c0000001);
+        bytes.extend(sf(sf::BFN, &[]));
+        bytes.extend(sf(sf::ERS, &c0000001));
+        bytes.extend(sf(sf::BFN, &[]));
+        let fields = parse_fields(&bytes).unwrap();
+        let mut scope = ResourceScope::default();
+        let names: Vec<Option<String>> = fields
+            .iter()
+            .map(|f| {
+                scope.track(f);
+                scope.name(f)
+            })
+            .collect();
+        assert_eq!(names[1].as_deref(), Some("C0000001"));
+        assert_eq!(names[3], None);
     }
 
     #[test]

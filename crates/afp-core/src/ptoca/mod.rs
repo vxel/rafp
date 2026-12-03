@@ -25,8 +25,8 @@ pub use text::{
 };
 
 use crate::bcoca::{barcode_png, parse_barcode};
-use crate::codepages::{Codec, codec_for_codepage_name, ebcdic_strip};
-use crate::foca::{Font, RasterGlyph, parse_code_page, parse_coded_fonts, parse_fonts};
+use crate::codepages::{Codec, codec_for_codepage_name, codec_for_cpgid, ebcdic_strip};
+use crate::foca::{Font, RasterGlyph, decode_name, parse_code_page, parse_coded_fonts, parse_fonts};
 use crate::gcgid::{CodePageMap, bridge_code_page};
 use crate::goca::draw_goca;
 use crate::imimage::{decode_im_image, parse_ioc_origin};
@@ -34,7 +34,7 @@ use crate::ioca::{cmyk_jpeg_bands, image_blob, lzw_cmyk_bands, parse_image_segme
 use crate::model::{
     DEFAULT_FONT_SIZE, FidelityNote, FontInfo, FontWeight, ImageRef, NoteCategory, Page, VectorGraphic,
 };
-use crate::parser::{StructuredField, sf};
+use crate::parser::{ResourceScope, StructuredField, sf};
 use crate::triplets::{mcf_coded_fonts, mcf_font_resources, parse_groups, parse_mcf_codepages, parse_triplets};
 use crate::util::{be_uint, floor_div, py_round, py_strip, s24_at, trunc, u16_at};
 
@@ -415,10 +415,12 @@ fn scan_code_pages(fields: &[StructuredField]) -> HashMap<String, CodePageMap> {
     let mut out = HashMap::new();
     let mut name: Option<String> = None;
     let mut cpi = Vec::new();
+    let mut scope = ResourceScope::default();
     for f in fields {
+        scope.track(f);
         match f.sf_id {
             sf::BCP => {
-                name = Some(py_strip(&f.token_name().unwrap_or_default()).to_string());
+                name = Some(py_strip(&scope.name(f).unwrap_or_default()).to_string());
                 cpi.clear();
             }
             sf::CPI => cpi.extend_from_slice(&f.data),
@@ -430,6 +432,32 @@ fn scan_code_pages(fields: &[StructuredField]) -> HashMap<String, CodePageMap> {
                 }
                 cpi.clear();
             }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// The codec of each embedded code page whose descriptor (CPD) names one:
+/// by its CPGID, else by its description. Quadient Inspire leaves the CPGID
+/// 0 and writes the encoding as the description (`ISO-8859-1`), with private
+/// GCGIDs (`CHU00232`) no table knows.
+pub(crate) fn scan_code_page_codecs(fields: &[StructuredField]) -> HashMap<String, Codec> {
+    let mut out = HashMap::new();
+    let mut name: Option<String> = None;
+    let mut scope = ResourceScope::default();
+    for f in fields {
+        scope.track(f);
+        match f.sf_id {
+            sf::BCP => name = scope.name(f).map(|n| py_strip(&n).to_string()).filter(|n| !n.is_empty()),
+            sf::CPD if f.data.len() >= 32 => {
+                let cpgid = if f.data.len() >= 42 { u16_at(&f.data, 40) as u32 } else { 0 };
+                let codec = codec_for_cpgid(cpgid).or_else(|| Codec::lookup(&decode_name(&f.data[..32])));
+                if let (Some(n), Some(c)) = (name.clone(), codec) {
+                    out.insert(n, c);
+                }
+            }
+            sf::ECP => name = None,
             _ => {}
         }
     }

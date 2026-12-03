@@ -23,6 +23,8 @@ pub fn extract_pages(fields: &[StructuredField], codepage: Codec, embed_small_fo
 /// MCF fields that map them to local ids.
 struct FontResources {
     code_pages: HashMap<String, CodePageMap>,
+    /// Code page → the codec its descriptor names, if any.
+    code_page_codecs: HashMap<String, Codec>,
     fonts: Vec<Font>,
     glyphs: HashMap<String, Arc<HashMap<String, RasterGlyph>>>,
     /// Character set → (resolution, point size, relative metrics).
@@ -40,6 +42,7 @@ impl FontResources {
     fn collect(fields: &[StructuredField]) -> FontResources {
         let mut res = FontResources {
             code_pages: scan_code_pages(fields),
+            code_page_codecs: scan_code_page_codecs(fields),
             fonts: parse_fonts(fields),
             glyphs: HashMap::new(),
             metrics: HashMap::new(),
@@ -492,6 +495,9 @@ impl<'a> PageBuilder<'a> {
                     self.sh.font_codepages.entry(lid).or_insert(codec);
                 }
             }
+            if let Some(codec) = self.fonts.code_page_codecs.get(&cp_name) {
+                self.sh.font_codepages.entry(lid).or_insert(*codec);
+            }
             self.map_embedded_font(lid, &cp_name, &cs_name);
             self.map_substitute_font(lid, &cs_name);
         }
@@ -527,6 +533,8 @@ impl<'a> PageBuilder<'a> {
         }
         let Some(cp_map) = cp_map else { return };
         let codec = self.sh.font_codepages.get(&lid).copied();
+        let substitutable = fonts.typefaces.get(cs_name).and_then(|t| substitute_font(t)).is_some()
+            || coded_font_substitute(cs_name).is_some();
         if let Some(glyphs) = glyphs.filter(|g| !g.is_empty()) {
             let ref_height = glyphs.values().map(|g| g.height as i64).max().unwrap_or(1);
             let (resolution, point_size, relative_metrics) =
@@ -543,6 +551,7 @@ impl<'a> PageBuilder<'a> {
                     resolution,
                     point_size,
                     relative_metrics,
+                    substitutable,
                 },
             );
         } else if let Some((outline_glyphs, em)) = outlines.filter(|(o, _)| !o.is_empty()) {
@@ -558,6 +567,7 @@ impl<'a> PageBuilder<'a> {
                     resolution: 0,
                     point_size: 0.0,
                     relative_metrics: false,
+                    substitutable,
                 },
             );
         }

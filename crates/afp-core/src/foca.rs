@@ -24,7 +24,7 @@ use indexmap::IndexMap;
 use crate::cff::CffFont;
 use crate::codepages::ebcdic;
 use crate::outline::Glyph;
-use crate::parser::{StructuredField, sf};
+use crate::parser::{ResourceScope, StructuredField, sf};
 use crate::png::pack_png;
 use crate::type1::Type1Font;
 use crate::util::{fmt_g, is_printable, py_repr, py_strip, s16_at, u16_at, u32_at};
@@ -113,6 +113,12 @@ pub fn decode_name(raw: &[u8]) -> String {
     let text = ebcdic(raw);
     let run: String = text.chars().take_while(|&c| is_printable(c) && c != '\0').collect();
     py_strip(&run).to_string()
+}
+
+/// The name of a BFN or BCF: its own, else that of the BRS around it.
+fn begin_name(scope: &ResourceScope, f: &StructuredField) -> String {
+    let own = decode_name(crate::util::slice(&f.data, 0, 8));
+    if own.is_empty() { scope.name(f).map(|n| py_strip(&n).to_string()).unwrap_or_default() } else { own }
 }
 
 /// Build a 1-bpp PNG from a FOCA raster pattern (1 = toned/dark).
@@ -390,10 +396,12 @@ pub fn parse_coded_fonts(fields: &[StructuredField]) -> IndexMap<String, (String
     let mut out = IndexMap::new();
     let mut name = String::new();
     let mut in_cf = false;
+    let mut scope = ResourceScope::default();
     for f in fields {
+        scope.track(f);
         if f.sf_id == sf::BCF {
             in_cf = true;
-            name = decode_name(crate::util::slice(&f.data, 0, 8));
+            name = begin_name(&scope, f);
         } else if f.sf_id == sf::ECF {
             in_cf = false;
             name.clear();
@@ -415,11 +423,13 @@ pub fn parse_fonts(fields: &[StructuredField]) -> Vec<Font> {
     let (mut fnc, mut fnd): (&[u8], &[u8]) = (&[], &[]);
     let (mut fni, mut fnm, mut fng, mut fnn) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let mut in_font = false;
+    let mut scope = ResourceScope::default();
 
     for f in fields {
+        scope.track(f);
         if f.sf_id == sf::BFN {
             in_font = true;
-            name = decode_name(crate::util::slice(&f.data, 0, 8));
+            name = begin_name(&scope, f);
             fnc = &[];
             fnd = &[];
             fni.clear();

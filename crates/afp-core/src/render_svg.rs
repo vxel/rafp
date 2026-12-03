@@ -234,8 +234,16 @@ fn page_svg(page: &Page, ids: bool) -> String {
         // An explicit SVI space width wins over the next-run estimate.
         let ws = word_spacing(run);
         let width = if ws.is_empty() { fit(&page.texts, i) } else { ws };
+        // SVG drops leading and trailing spaces and collapses inner runs, but
+        // in AFP each one moves the pen: " Bru" placed after "10" must not
+        // touch it.
+        let space = if run.text.starts_with(' ') || run.text.ends_with(' ') || run.text.contains("  ") {
+            " xml:space=\"preserve\""
+        } else {
+            ""
+        };
         out.push_str(&format!(
-            "<text{} x=\"{}\" y=\"{}\" font-size=\"{}\"{family}{weight}{src}{rot}{width}{} fill={}>{}</text>",
+            "<text{}{space} x=\"{}\" y=\"{}\" font-size=\"{}\"{family}{weight}{src}{rot}{width}{} fill={}>{}</text>",
             element_id(ids, 't', i),
             run.x,
             run.y,
@@ -283,6 +291,16 @@ mod tests {
         assert!(svg.contains(
             "<text x=\"10\" y=\"20\" font-size=\"240\" font-family=\"Courier New, monospace\" data-src=\"9\" fill=\"#000000\">a&lt;b</text>"
         ));
+    }
+
+    #[test]
+    fn spaces_that_move_the_pen_are_kept() {
+        let mut page = Page::default();
+        page.texts.push(TextRun::new(0, 100, " Bru"));
+        page.texts.push(TextRun::new(0, 200, "Bru"));
+        let svg = page_to_svg(&page);
+        assert!(svg.contains("<text xml:space=\"preserve\" x=\"0\" y=\"100\""), "{svg}");
+        assert!(svg.contains("<text x=\"0\" y=\"200\""), "{svg}");
     }
 
     #[test]

@@ -23,6 +23,8 @@ use crate::util::{be_uint, find_bytes, u16_at};
 pub const COMPRESSION_MMR: u8 = 0x01;
 pub const COMPRESSION_NONE: u8 = 0x03;
 pub const COMPRESSION_LZW: u8 = 0x0D;
+/// ITU-T T.6 Group 4 as such (no IBM framing), e.g. Quadient Inspire's output.
+pub const COMPRESSION_G4: u8 = 0x82;
 pub const COMPRESSION_JPEG: u8 = 0x83;
 
 /// Largest image decoded, in pixels (about 9000 × 7000): larger sizes come
@@ -215,7 +217,7 @@ pub fn parse_image_segment(data: &[u8]) -> Option<IocaImage> {
 }
 
 /// Turn a parsed image into (mime, bytes) a renderer can display, or `None`
-/// for combinations not decoded (G3/T.6 fax, banded uncompressed color...).
+/// for combinations not decoded (G3 fax, banded uncompressed color...).
 pub fn image_blob(img: &IocaImage) -> Option<(&'static str, Vec<u8>)> {
     if img.compression == COMPRESSION_JPEG {
         let start = find_bytes(&img.data, &[0xFF, 0xD8])?;
@@ -237,7 +239,8 @@ pub fn image_blob(img: &IocaImage) -> Option<(&'static str, Vec<u8>)> {
         _ => return None,
     };
     let raw = match img.compression {
-        COMPRESSION_MMR => decode_g4(&img.data, w, h),
+        // The decoder reads both: IBM MMR's leading EOLs are optional to it.
+        COMPRESSION_MMR | COMPRESSION_G4 => decode_g4(&img.data, w, h),
         COMPRESSION_LZW => decode_lzw(&img.data, need),
         COMPRESSION_NONE => img.data.clone(),
         _ => return None,
@@ -404,8 +407,20 @@ pub(crate) mod tests {
     fn jpeg_passthrough_and_unknown_compression() {
         let img = parse_image_segment(&segment(1, 1, COMPRESSION_JPEG, 8, &[0, 0xFF, 0xD8, 0xFF])).unwrap();
         assert_eq!(image_blob(&img).unwrap(), ("image/jpeg", vec![0xFF, 0xD8, 0xFF]));
-        let img = parse_image_segment(&segment(8, 1, 0x82, 1, &[0xF0])).unwrap();
+        let img = parse_image_segment(&segment(8, 1, 0x80, 1, &[0xF0])).unwrap();
         assert!(image_blob(&img).is_none());
+    }
+
+    #[test]
+    fn plain_t6_is_decoded() {
+        let rows = vec![vec![1, 0, 0, 0, 0, 0, 0, 1], vec![0, 1, 1, 0, 0, 1, 1, 0]];
+        let data = crate::ccitt::tests::encode_t6(&rows, 8);
+        let img = parse_image_segment(&segment(8, 2, COMPRESSION_G4, 1, &data)).unwrap();
+        let (mime, png) = image_blob(&img).unwrap();
+        assert_eq!(mime, "image/png");
+        let (_, _, decoded) = crate::png::unpack_rows(&png);
+        // IOCA 1 = black, PNG 0 = black: inverted.
+        assert_eq!(decoded, vec![vec![0x7E], vec![0x99]]);
     }
 
     #[test]

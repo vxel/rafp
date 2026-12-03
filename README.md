@@ -56,7 +56,7 @@ about **missing resources** (fonts the document references but does not embed).
 |--------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | MO:DCA       | Structured fields, triplets (about 15 decoded in detail), MCF format 1 and 2, MDR, MPO, IPO, IPS, IOB, object containers                                        |
 | PTOCA        | Positioning, rules, colors (STC/SEC), STO rotation, SVI justification, MCF/MDR fonts and code pages, implicit pagination of loose text                          |
-| IOCA         | Uncompressed bilevel, grayscale and RGB; IBM MMR (G4); TIFF LZW; JPEG; banded CMYK (JPEG or LZW)                                                                |
+| IOCA         | Uncompressed bilevel, grayscale and RGB; IBM MMR and plain T.6 (G4); TIFF LZW; JPEG; banded CMYK (JPEG or LZW)                                                  |
 | IM image     | Simple and celled IM/1 rasters                                                                                                                                  |
 | BCOCA        | QR Code (other symbologies are reported and skipped)                                                                                                            |
 | GOCA         | Lines, boxes, full and partial arcs, Bézier curves, fillets, area fills, colors, line types                                                                     |
