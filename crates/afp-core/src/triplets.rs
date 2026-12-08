@@ -630,6 +630,35 @@ pub fn mcf_font_resources(data: &[u8], format1: bool) -> IndexMap<u8, (Option<St
     out
 }
 
+/// Each local font id's vertical size in points, from the Font Descriptor
+/// Specification triplet X'1F' of an MCF format 2 group (FtHeight, in
+/// 1440ths of an inch = 1/20 pt). An outline font has no size of its own:
+/// the MCF that maps it gives one.
+pub fn mcf_font_heights(data: &[u8], format1: bool) -> IndexMap<u8, f64> {
+    let mut out = IndexMap::new();
+    if format1 {
+        return out;
+    }
+    for group in parse_groups(data) {
+        let mut local_id = None;
+        let mut height = None;
+        for (tid, t) in group {
+            if tid == 0x24 && is_local_id(t) {
+                local_id = Some(t[1]);
+            } else if tid == 0x1F && t.len() >= 4 {
+                let h = u16::from_be_bytes([t[2], t[3]]);
+                if h != 0 {
+                    height = Some(h as f64 / 20.0);
+                }
+            }
+        }
+        if let (Some(lid), Some(h)) = (local_id, height) {
+            out.insert(lid, h);
+        }
+    }
+    out
+}
+
 /// Each local font id's coded-font name, when an MCF group names one
 /// directly (FQN X'8E' in format 2, the coded-font slot in format 1).
 pub fn mcf_coded_fonts(data: &[u8], format1: bool) -> IndexMap<u8, String> {

@@ -501,6 +501,18 @@ impl<'a> PageBuilder<'a> {
             self.map_embedded_font(lid, &cp_name, &cs_name);
             self.map_substitute_font(lid, &cs_name);
         }
+        // The MCF's own size (X'1F' FtHeight): outline character sets have no
+        // size but the one the MCF that maps them gives. It replaces whatever
+        // an earlier MCF left on the same local id.
+        for (lid, pt) in mcf_font_heights(d, fmt1) {
+            if self.mdr_lids.contains(&lid) {
+                continue;
+            }
+            let info = self.sh.fonts.entry(lid).or_default();
+            if info.size.is_none_or(|s| s == 0) {
+                info.size_pt = Some(pt);
+            }
+        }
     }
 
     /// Draw text of `lid` with the file's own glyphs when both its code page

@@ -21,6 +21,17 @@ impl Segment {
             Segment::Z => Segment::Z,
         }
     }
+
+    /// The y coordinates of the segment's points (control points included:
+    /// they bound the curve).
+    pub(crate) fn ys(self) -> impl Iterator<Item = f64> {
+        let pts: ([f64; 3], usize) = match self {
+            Segment::M(_, y) | Segment::L(_, y) => ([y, 0.0, 0.0], 1),
+            Segment::C(_, b, _, d, _, f) => ([b, d, f], 3),
+            Segment::Z => ([0.0; 3], 0),
+        };
+        pts.0.into_iter().take(pts.1)
+    }
 }
 
 /// One decoded outline glyph.

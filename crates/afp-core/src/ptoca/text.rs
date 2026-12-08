@@ -601,8 +601,16 @@ impl TextState {
             return true;
         }
         let em = if emb.units_per_em != 0 { emb.units_per_em } else { 1000 };
-        let ascent = py_round(0.90 * em as f64);
-        let box_h = py_round(1.20 * em as f64);
+        // The box holds the glyphs' real extent: a bar code or 2D code font
+        // draws far below the baseline (FNP descender up to 2 em), which a
+        // fixed 0.9 em / 0.3 em box clips.
+        let (lo, hi) = data
+            .iter()
+            .filter_map(|b| emb.cp_map.get(b).and_then(|g| outlines.get(g)))
+            .flat_map(|g| g.segments.iter().flat_map(|s| s.ys()))
+            .fold((0.0f64, 0.0f64), |(lo, hi), y| (lo.min(y), hi.max(y)));
+        let ascent = py_round((0.90 * em as f64).max(hi.ceil()));
+        let box_h = ascent + py_round((0.30 * em as f64).max(-lo.floor()));
         let space = py_round(0.5 * em as f64) as f64;
         let scale = size as f64 / em as f64;
         // Vector data already on the page: outline text repeats each glyph's
@@ -621,7 +629,15 @@ impl TextState {
                     paths.push_str(&glyph_to_path_d(g, 1.0, x_design, ascent as f64));
                     x_design += if g.advance != 0.0 { g.advance } else { space };
                 }
-                _ => x_design += space,
+                // A blank glyph (the space): the SVI when the text sets one,
+                // else the glyph's own width.
+                _ => {
+                    x_design += match (self.space_increment, glyph) {
+                        (Some(svi), _) if scale > 0.0 => svi as f64 / scale,
+                        (_, Some(g)) if g.advance != 0.0 => g.advance,
+                        _ => space,
+                    }
+                }
             }
         }
         if !paths.is_empty() {

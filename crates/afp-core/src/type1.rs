@@ -40,8 +40,15 @@ fn decrypt(cipher: &[u8], mut r: u32, skip: usize) -> Vec<u8> {
 }
 
 /// Reconstruct the raw Type 1 program from a PFB-segmented FNG blob.
+///
+/// The PFB starts at its first ASCII segment header (`80 01` + length) whose
+/// text opens with `%!`: an outline FNG first carries the FOCA object header
+/// (object length, checksum, technology identifier), whose length or checksum
+/// bytes may themselves hold an 0x80.
 fn pfb_payload(fng: &[u8]) -> Vec<u8> {
-    let start = fng.iter().position(|&b| b == 0x80);
+    let start = (0..fng.len().saturating_sub(7))
+        .find(|&i| fng[i] == 0x80 && fng[i + 1] == 1 && fng[i + 6..].starts_with(b"%!"))
+        .or_else(|| fng.iter().position(|&b| b == 0x80));
     let Some(start) = start.filter(|s| s + 6 <= fng.len()) else {
         return match find_bytes(fng, b"%!") {
             Some(h) => fng[h..].to_vec(),

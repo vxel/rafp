@@ -35,7 +35,9 @@ use crate::model::{
     DEFAULT_FONT_SIZE, FidelityNote, FontInfo, FontWeight, ImageRef, NoteCategory, Page, VectorGraphic,
 };
 use crate::parser::{ResourceScope, StructuredField, sf};
-use crate::triplets::{mcf_coded_fonts, mcf_font_resources, parse_groups, parse_mcf_codepages, parse_triplets};
+use crate::triplets::{
+    mcf_coded_fonts, mcf_font_heights, mcf_font_resources, parse_groups, parse_mcf_codepages, parse_triplets,
+};
 use crate::util::{be_uint, floor_div, py_round, py_strip, s24_at, trunc, u16_at};
 
 /// Pick a CSS (family, weight) for a FOCA typeface, or `None`.
