@@ -603,6 +603,7 @@ fn include_overlay(page: &mut Page, overlay: &Page, ipo: &[u8]) {
         im.y = oy + sz(im.y);
         im.width = sz(im.width);
         im.height = sz(im.height);
+        im.clip = im.clip.map(|(x, y, w, h)| (ox + sz(x), oy + sz(y), sz(w), sz(h)));
         page.push_image(im);
     }
     for g in &overlay.graphics {

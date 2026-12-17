@@ -111,3 +111,19 @@ fn mio_mapping_option() {
     assert_eq!(parse_mio(&[0x00, 0x05, 0x03, 0x04, 0x10]), Some(0x10));
     assert_eq!(parse_mio(&[0x00, 0x02]), None);
 }
+
+#[test]
+fn an_overlay_offset_moves_the_trim_area_with_the_image() {
+    // The SPF Mobility logo overlay: a trimmed image at (4, 0), the overlay included at (1305, 566).
+    let mut overlay = Page::with_size(11905, 16837, 1440);
+    let mut logo = ImageRef::new(4, 0, 2260, 2030, "image/png", Arc::new(Vec::new()));
+    map_image(&mut logo, Some(0x10), Some((2304, 2030)));
+    overlay.push_image(logo);
+    let mut ipo = b"O1000008".to_vec();
+    ipo.extend([0x00, 0x05, 0x19, 0x00, 0x02, 0x36, 0x00, 0x00]);
+    let mut page = Page::with_size(11905, 16837, 1440);
+    include_overlay(&mut page, &overlay, &ipo);
+    let img = &page.images[0];
+    assert_eq!((img.x, img.y, img.width, img.height), (1309, 566, 2304, 2030));
+    assert_eq!(img.clip, Some((1309, 566, 2260, 2030)));
+}
