@@ -1,5 +1,6 @@
-//! Inspector pane: the structured-field table (a `GtkColumnView` whose rows
-//! expand into their decoded triplets), field-type filters and the Find bar.
+//! Inspector pane: the structured-field tree (a `GtkColumnView` whose Begin
+//! fields fold over the fields they enclose), the triplets of the selected
+//! field, field-type filters and the Find bar.
 
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
@@ -36,21 +37,6 @@ impl FindMode {
     }
 }
 
-/// One line of the table: a field, or one of its triplets.
-#[derive(Clone, Copy, Debug)]
-enum Line {
-    Field(usize),
-    Triplet(usize, usize),
-}
-
-impl Line {
-    fn row(self) -> usize {
-        match self {
-            Line::Field(i) | Line::Triplet(i, _) => i,
-        }
-    }
-}
-
 #[derive(Default)]
 struct State {
     doc: Option<Rc<Doc>>,
@@ -65,6 +51,10 @@ struct State {
     /// Lowercased (search text, name) of each row, for case-insensitive
     /// Find; computed on first use for each document.
     lowered: Option<Rc<Vec<(String, String)>>>,
+    /// Nesting of the fields: the fields a Begin field encloses (its End
+    /// field excluded) and the enclosing field of each one.
+    children: Vec<Vec<u32>>,
+    parent: Vec<Option<u32>>,
 }
 
 impl State {
@@ -110,14 +100,39 @@ impl State {
     }
 }
 
-/// A bound cell: its widget, the line it shows, and whether it is the
+/// The fields each field encloses, the enclosing field of each field, and
+/// the top-level fields. A Begin field encloses the fields up to its End
+/// field, which stays at the Begin field's level.
+fn nesting(doc: &Doc) -> (Vec<Vec<u32>>, Vec<Option<u32>>, Vec<u32>) {
+    let rows = &doc.rows;
+    let mut children = vec![Vec::new(); rows.len()];
+    let mut parent = vec![None; rows.len()];
+    let mut roots = Vec::new();
+    let mut open: Vec<u32> = Vec::new();
+    for (i, row) in rows.iter().enumerate() {
+        open.truncate(row.depth);
+        match open.last() {
+            Some(&p) => {
+                children[p as usize].push(i as u32);
+                parent[i] = Some(p);
+            }
+            None => roots.push(i as u32),
+        }
+        if rows.get(i + 1).is_some_and(|next| next.depth > row.depth) && open.len() == row.depth {
+            open.push(i as u32);
+        }
+    }
+    (children, parent, roots)
+}
+
+/// A bound cell: its widget, the field it shows, and whether it is the
 /// offset cell (which carries the current-page marker).
 struct BoundCell {
     item: glib::WeakRef<gtk::ListItem>,
     column: usize,
     /// The cell widget, which carries the row classes.
     cell: glib::WeakRef<gtk::Widget>,
-    line: Line,
+    row: usize,
 }
 
 /// The bound cells, by child widget: to restyle or rebind the visible rows.
@@ -137,10 +152,20 @@ pub struct Inspector {
     chip_by_name: RefCell<Vec<(String, gtk::ToggleButton)>>,
     clear_filter: gtk::Button,
     footer: gtk::Label,
+    details_title: gtk::Label,
+    details_grid: gtk::Grid,
+    details_scroll: gtk::ScrolledWindow,
     view: gtk::ColumnView,
+    /// Every field, for the filtered (flat) list.
     store: gio::ListStore,
+    filtered: gtk::FilterListModel,
     filter: gtk::CustomFilter,
-    tree: gtk::TreeListModel,
+    /// The top-level fields, for the tree.
+    roots: gio::ListStore,
+    tree: RefCell<gtk::TreeListModel>,
+    /// A field-type filter is on: the table lists the matching fields
+    /// without their nesting.
+    flat: Cell<bool>,
     selection: gtk::SingleSelection,
     state: Rc<RefCell<State>>,
     bound: Rc<RefCell<Bound>>,
@@ -149,10 +174,33 @@ pub struct Inspector {
     events: RefCell<Option<EventHandler>>,
 }
 
-fn line_of(item: Option<glib::Object>) -> Option<Line> {
+/// The field shown by a table item.
+fn field_of(item: Option<glib::Object>) -> Option<usize> {
     let row = item?.downcast::<gtk::TreeListRow>().ok()?;
     let obj = row.item()?.downcast::<BoxedAnyObject>().ok()?;
-    Some(*obj.borrow::<Line>())
+    Some(*obj.borrow::<usize>())
+}
+
+fn field_items(fields: impl Iterator<Item = usize>) -> Vec<BoxedAnyObject> {
+    fields.map(BoxedAnyObject::new).collect()
+}
+
+/// The table model over `root`: a tree whose Begin fields hold the fields
+/// they enclose, or a plain list when `flat`.
+fn make_tree(state: &Rc<RefCell<State>>, root: gio::ListModel, flat: bool) -> gtk::TreeListModel {
+    let state = Rc::downgrade(state);
+    gtk::TreeListModel::new(root, false, true, move |obj| {
+        if flat {
+            return None;
+        }
+        let i = *obj.downcast_ref::<BoxedAnyObject>()?.borrow::<usize>();
+        let state = state.upgrade()?;
+        let st = state.borrow();
+        let kids = st.children.get(i).filter(|k| !k.is_empty())?;
+        let store = gio::ListStore::new::<BoxedAnyObject>();
+        store.extend_from_slice(&field_items(kids.iter().map(|&c| c as usize)));
+        Some(store.upcast())
+    })
 }
 
 fn is_dark() -> bool {
@@ -161,10 +209,6 @@ fn is_dark() -> bool {
 
 fn hex_color() -> &'static str {
     if is_dark() { "#9ab88c" } else { "#3a7a28" }
-}
-
-fn link_color() -> &'static str {
-    if is_dark() { "#78aeed" } else { "#1c71d8" }
 }
 
 fn esc(s: &str) -> glib::GString {
@@ -232,30 +276,16 @@ impl Inspector {
         // The table.
         let store = gio::ListStore::new::<BoxedAnyObject>();
         let filter = {
-            let state = state.clone();
+            let state = Rc::downgrade(&state);
             gtk::CustomFilter::new(move |obj| {
                 let Some(obj) = obj.downcast_ref::<BoxedAnyObject>() else { return true };
-                let line = *obj.borrow::<Line>();
-                state.borrow().visible(line.row())
+                state.upgrade().is_none_or(|st| st.borrow().visible(*obj.borrow::<usize>()))
             })
         };
         let filtered = gtk::FilterListModel::new(Some(store.clone()), Some(filter.clone()));
         filtered.set_incremental(false);
-        let tree = {
-            let state = state.clone();
-            gtk::TreeListModel::new(filtered, false, false, move |obj| {
-                let line = *obj.downcast_ref::<BoxedAnyObject>()?.borrow::<Line>();
-                let Line::Field(i) = line else { return None };
-                let n = state.borrow().doc.as_ref()?.rows[i].triplets.len();
-                if n == 0 {
-                    return None;
-                }
-                let children = gio::ListStore::new::<BoxedAnyObject>();
-                let items: Vec<BoxedAnyObject> = (0..n).map(|t| BoxedAnyObject::new(Line::Triplet(i, t))).collect();
-                children.extend_from_slice(&items);
-                Some(children.upcast())
-            })
-        };
+        let roots = gio::ListStore::new::<BoxedAnyObject>();
+        let tree = make_tree(&state, roots.clone().upcast(), false);
         let selection = gtk::SingleSelection::builder().model(&tree).autoselect(false).can_unselect(true).build();
         let view = gtk::ColumnView::builder().model(&selection).show_column_separators(true).reorderable(false).build();
         view.add_css_class("inspector-table");
@@ -270,6 +300,26 @@ impl Inspector {
             .visible(false)
             .build();
 
+        // The triplets of the selected field.
+        let details_title = gtk::Label::builder()
+            .xalign(0.0)
+            .css_classes(["dim-label"])
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .build();
+        let details_grid = gtk::Grid::builder().column_spacing(12).row_spacing(4).build();
+        let details_scroll = gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .max_content_height(220)
+            .propagate_natural_height(true)
+            .child(&details_grid)
+            .visible(false)
+            .build();
+        let details = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        details.add_css_class("card");
+        details.add_css_class("triplet-details");
+        details.append(&details_title);
+        details.append(&details_scroll);
+
         let root = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(6)
@@ -281,6 +331,7 @@ impl Inspector {
         root.append(&find_bar);
         root.append(&counts);
         root.append(&table_scroll);
+        root.append(&details);
         root.append(&footer);
 
         let inspector = Rc::new(Inspector {
@@ -296,10 +347,16 @@ impl Inspector {
             chip_by_name: RefCell::default(),
             clear_filter,
             footer,
+            details_title,
+            details_grid,
+            details_scroll,
             view,
             store,
+            filtered,
             filter,
-            tree,
+            roots,
+            tree: RefCell::new(tree),
+            flat: Cell::new(false),
             selection,
             state,
             bound: Rc::default(),
@@ -309,6 +366,7 @@ impl Inspector {
         inspector.add_columns();
         inspector.connect_signals();
         inspector.update_count();
+        inspector.update_details();
         inspector
     }
 
@@ -376,14 +434,17 @@ impl Inspector {
     }
 
     fn bind_cell(&self, item: &gtk::ListItem, col: usize) {
-        let Some(line) = line_of(item.item()) else { return };
+        let Some(i) = field_of(item.item()) else { return };
         let Some(child) = item.child() else { return };
         let state = self.state.borrow();
         let Some(doc) = state.doc.clone() else { return };
         let label = match child.downcast_ref::<gtk::TreeExpander>() {
             Some(expander) => {
                 expander.set_list_row(item.item().and_downcast_ref::<gtk::TreeListRow>());
-                expander.set_margin_start(doc.rows[line.row()].depth as i32 * 14);
+                // The tree indents by nesting; the filtered list keeps the
+                // indentation of each field.
+                let depth = if self.flat.get() { doc.rows[i].depth as i32 } else { 0 };
+                expander.set_margin_start(depth * 14);
                 expander.child().and_downcast::<gtk::Label>()
             }
             None => child.clone().downcast::<gtk::Label>().ok(),
@@ -392,74 +453,43 @@ impl Inspector {
         label.set_tooltip_text(None);
         label.set_css_classes(&[]);
         let hex = hex_color();
-        match line {
-            Line::Field(i) => {
-                let row = &doc.rows[i];
-                match col {
-                    0 => {
-                        label.set_markup(&mono(&row.offset.to_string(), "gray"));
-                    }
-                    1 => label.set_markup(&mono(&row.sf_id_hex(), hex)),
-                    2 => label.set_text(&safe(&row.name)),
-                    3 => {
-                        label.set_text(&safe(&row.token));
-                        label.add_css_class("monospace");
-                    }
-                    4 => {
-                        label.set_text(&row.size.to_string());
-                        label.add_css_class("monospace");
-                        label.set_tooltip_text(Some(&ngettext_f(
-                            "{n} data byte",
-                            "{n} data bytes",
-                            row.data_len,
-                            &[("n", &row.data_len.to_string())],
-                        )));
-                    }
-                    _ => {
-                        label.set_markup(&data_markup(&state, row, i));
-                        if !row.data.is_empty() {
-                            label.set_tooltip_text(Some(&safe(&gettext_f(
-                                "{data}\n\nhex: {hex}",
-                                &[("data", &row.data), ("hex", &row.preview)],
-                            ))));
-                        }
-                    }
-                }
+        let row = &doc.rows[i];
+        match col {
+            0 => {
+                label.set_markup(&mono(&row.offset.to_string(), "gray"));
             }
-            Line::Triplet(i, t) => {
-                let trip = &doc.rows[i].triplets[t];
-                match col {
-                    1 => label.set_markup(&mono(&trip.id, hex)),
-                    2 => {
-                        let rg = trip.group.map(|g| format!("RG {g} · ")).unwrap_or_default();
-                        label.set_text(&safe(&format!("{rg}{}", trip.name)));
-                        label.set_css_classes(&["dim-label", "caption"]);
-                    }
-                    5 => {
-                        let mut markup = String::new();
-                        if !trip.detail.is_empty() {
-                            markup.push_str(&esc(&trip.detail));
-                            markup.push_str("   ");
-                        }
-                        markup.push_str(&format!("<small>{}</small>", mono(&trip.hex, hex)));
-                        label.set_markup(&markup);
-                        let tip = if trip.detail.is_empty() {
-                            trip.hex.clone()
-                        } else {
-                            format!("{}\n\n{}", trip.detail, trip.hex)
-                        };
-                        label.set_tooltip_text(Some(&safe(&tip)));
-                    }
-                    _ => label.set_text(""),
+            1 => label.set_markup(&mono(&row.sf_id_hex(), hex)),
+            2 => label.set_text(&safe(&row.name)),
+            3 => {
+                label.set_text(&safe(&row.token));
+                label.add_css_class("monospace");
+            }
+            4 => {
+                label.set_text(&row.size.to_string());
+                label.add_css_class("monospace");
+                label.set_tooltip_text(Some(&ngettext_f(
+                    "{n} data byte",
+                    "{n} data bytes",
+                    row.data_len,
+                    &[("n", &row.data_len.to_string())],
+                )));
+            }
+            _ => {
+                label.set_markup(&data_markup(&state, row, i));
+                if !row.data.is_empty() {
+                    label.set_tooltip_text(Some(&safe(&gettext_f(
+                        "{data}\n\nhex: {hex}",
+                        &[("data", &row.data), ("hex", &row.preview)],
+                    ))));
                 }
             }
         }
         let cell: gtk::Widget = child.parent().unwrap_or_else(|| child.clone());
-        apply_classes(&cell, &state, line, col == 0);
+        apply_classes(&cell, &state, i, col == 0);
         drop(state);
         self.bound.borrow_mut().insert(
             child.as_ptr() as usize,
-            BoundCell { item: item.downgrade(), column: col, cell: cell.downgrade(), line },
+            BoundCell { item: item.downgrade(), column: col, cell: cell.downgrade(), row: i },
         );
     }
 
@@ -540,23 +570,25 @@ impl Inspector {
                 this.filter_changed();
             }
         ));
-        self.selection.connect_selection_changed(clone!(
+        self.selection.connect_selected_item_notify(clone!(
             #[weak]
             this,
-            move |sel, _, _| {
+            move |sel| {
+                this.update_details();
                 if !this.quiet.get()
-                    && let Some(Line::Field(i)) = line_of(sel.selected_item())
+                    && let Some(i) = field_of(sel.selected_item())
                 {
                     this.emit(Event::RowSelected(i));
                 }
             }
         ));
-        // Enter / double-click toggles a field's triplets.
+        // Enter / double-click folds or unfolds a Begin field.
         self.view.connect_activate(clone!(
             #[weak]
             this,
             move |_, pos| {
-                if let Some(row) = this.tree.item(pos).and_downcast::<gtk::TreeListRow>() {
+                let item = this.tree.borrow().item(pos);
+                if let Some(row) = item.and_downcast::<gtk::TreeListRow>() {
                     row.set_expanded(!row.is_expanded());
                 }
             }
@@ -564,17 +596,23 @@ impl Inspector {
         adw::StyleManager::default().connect_dark_notify(clone!(
             #[weak]
             this,
-            move |_| this.rebind_all()
+            move |_| {
+                this.rebind_all();
+                this.update_details();
+            }
         ));
     }
 
     /// Show a document; when it is the same file re-decoded, keep the filter
     /// and the current Find match instead of jumping to the first one.
-    pub fn set_doc(&self, doc: Option<Rc<Doc>>, same_file: bool) {
+    pub fn set_doc(self: &Rc<Self>, doc: Option<Rc<Doc>>, same_file: bool) {
         let previous_match = if same_file { self.state.borrow().current_match } else { None };
+        let (children, parent, roots) = doc.as_deref().map(nesting).unwrap_or_default();
         {
             let mut st = self.state.borrow_mut();
             st.doc = doc.clone();
+            st.children = children;
+            st.parent = parent;
             st.lowered = None;
             st.current_page = None;
             if !same_file {
@@ -586,9 +624,12 @@ impl Inspector {
         }
         self.bound.borrow_mut().clear();
         let n = doc.as_ref().map_or(0, |d| d.rows.len());
-        let items: Vec<BoxedAnyObject> = (0..n).map(|i| BoxedAnyObject::new(Line::Field(i))).collect();
         self.store.remove_all();
-        self.store.extend_from_slice(&items);
+        self.store.extend_from_slice(&field_items(0..n));
+        self.roots.remove_all();
+        self.roots.extend_from_slice(&field_items(roots.into_iter().map(|r| r as usize)));
+        self.flat.set(!self.state.borrow().filter.is_empty());
+        self.rebuild_tree();
         self.rebuild_chips();
         self.recompute_find(!same_file);
         if let Some(c) = previous_match {
@@ -621,7 +662,71 @@ impl Inspector {
         self.entry.set_text(query);
     }
 
-    fn rebuild_chips(&self) {
+    /// Show the triplets of the selected field.
+    fn update_details(&self) {
+        while let Some(child) = self.details_grid.first_child() {
+            self.details_grid.remove(&child);
+        }
+        let state = self.state.borrow();
+        let selected = field_of(self.selection.selected_item());
+        let (Some(doc), Some(i)) = (state.doc.as_ref(), selected) else {
+            self.details_title.set_text(&gettext("Select a field to see its triplets."));
+            self.details_scroll.set_visible(false);
+            return;
+        };
+        let row = &doc.rows[i];
+        let n = row.triplets.len();
+        let title = if n == 0 {
+            gettext_f("{field}: no triplets", &[("field", &row.name)])
+        } else {
+            ngettext_f(
+                "{field}: {n} triplet",
+                "{field}: {n} triplets",
+                n,
+                &[("field", &row.name), ("n", &n.to_string())],
+            )
+        };
+        self.details_title.set_text(&safe(&title));
+        self.details_scroll.set_visible(n > 0);
+        let hex = hex_color();
+        for (t, trip) in row.triplets.iter().enumerate() {
+            let label = |markup: &str| {
+                gtk::Label::builder()
+                    .use_markup(true)
+                    .label(markup)
+                    .xalign(0.0)
+                    .yalign(0.0)
+                    .selectable(true)
+                    .wrap(true)
+                    .wrap_mode(gtk::pango::WrapMode::WordChar)
+                    .build()
+            };
+            let rg = trip.group.map(|g| format!("RG {g} · ")).unwrap_or_default();
+            let mut data = String::new();
+            if !trip.detail.is_empty() {
+                data.push_str(&esc(&trip.detail));
+                data.push('\n');
+            }
+            data.push_str(&format!("<small>{}</small>", mono(&trip.hex, hex)));
+            let value = label(&data);
+            value.set_hexpand(true);
+            let t = t as i32;
+            self.details_grid.attach(&label(&mono(&trip.id, hex)), 0, t, 1, 1);
+            self.details_grid.attach(&label(&esc(&format!("{rg}{}", trip.name))), 1, t, 1, 1);
+            self.details_grid.attach(&value, 2, t, 1, 1);
+        }
+    }
+
+    /// A fresh table model: the field tree, or the filtered list.
+    fn rebuild_tree(&self) {
+        let flat = self.flat.get();
+        let root: gio::ListModel = if flat { self.filtered.clone().upcast() } else { self.roots.clone().upcast() };
+        let tree = make_tree(&self.state, root, flat);
+        self.selection.set_model(Some(&tree));
+        self.tree.replace(tree);
+    }
+
+    fn rebuild_chips(self: &Rc<Self>) {
         while let Some(child) = self.chips.first_child() {
             self.chips.remove(&child);
         }
@@ -636,6 +741,7 @@ impl Inspector {
             &[("n", &n.to_string())],
         )));
         let state_rc = Rc::downgrade(&self.state);
+        let this = Rc::downgrade(self);
         for (name, n) in &doc.summary {
             let label = gtk::Label::new(None);
             label.set_markup(&format!("{} <span alpha=\"60%\">{n}</span>", esc(name)));
@@ -645,10 +751,9 @@ impl Inspector {
             let name = name.clone();
             self.chip_by_name.borrow_mut().push((name.clone(), chip.clone()));
             let state_rc = state_rc.clone();
-            let this_filter = self.filter.clone();
-            let clear = self.clear_filter.clone();
+            let this = this.clone();
             chip.connect_toggled(move |b| {
-                let Some(state) = state_rc.upgrade() else { return };
+                let (Some(state), Some(this)) = (state_rc.upgrade(), this.upgrade()) else { return };
                 let name = name.clone();
                 {
                     let mut st = state.borrow_mut();
@@ -660,16 +765,16 @@ impl Inspector {
                     } else {
                         st.filter.remove(&name);
                     }
-                    clear.set_visible(!st.filter.is_empty());
                 }
-                this_filter.changed(gtk::FilterChange::Different);
+                this.filter_changed();
             });
             self.chips.append(&chip);
         }
         self.clear_filter.set_visible(!state.filter.is_empty());
     }
 
-    /// The filter set changed: refilter and sync the chips.
+    /// The filter set changed: refilter and sync the chips. A filter lists
+    /// the matching fields flat; without one, the table is the field tree.
     fn filter_changed(&self) {
         let active: HashSet<String> = self.state.borrow().filter.clone();
         for (name, chip) in self.chip_by_name.borrow().iter() {
@@ -677,6 +782,12 @@ impl Inspector {
         }
         self.clear_filter.set_visible(!active.is_empty());
         self.filter.changed(gtk::FilterChange::Different);
+        let flat = !active.is_empty();
+        if flat != self.flat.get() {
+            self.flat.set(flat);
+            self.rebuild_tree();
+            self.rebind_all();
+        }
     }
 
     /// Recompute the Find matches (clears the field-type filter, like the
@@ -782,7 +893,7 @@ impl Inspector {
         let state = self.state.borrow();
         for b in self.bound.borrow().values() {
             if let Some(w) = b.cell.upgrade() {
-                apply_classes(&w, &state, b.line, b.column == 0);
+                apply_classes(&w, &state, b.row, b.column == 0);
             }
         }
     }
@@ -796,34 +907,60 @@ impl Inspector {
         }
     }
 
-    /// Field index shown at a table position.
-    fn field_at(&self, pos: u32) -> Option<usize> {
-        line_of(self.tree.item(pos)).map(Line::row)
+    /// Unfold the Begin fields that enclose field `row`.
+    fn reveal(&self, row: usize) {
+        let ancestors: Vec<usize> = {
+            let st = self.state.borrow();
+            let mut chain: Vec<usize> =
+                std::iter::successors(st.parent.get(row).copied().flatten(), |&p| st.parent[p as usize])
+                    .map(|p| p as usize)
+                    .collect();
+            chain.reverse();
+            chain
+        };
+        let tree = self.tree.borrow().clone();
+        for a in ancestors {
+            let pos = position_of(&tree, a);
+            if let Some(r) = tree.row(pos)
+                && field_of(Some(r.clone().upcast())) == Some(a)
+            {
+                r.set_expanded(true);
+            }
+        }
     }
 
     /// Scroll to (and optionally select) field `row`, or the nearest
     /// visible one after it.
     pub fn scroll_to_row(&self, row: usize, select: bool) {
-        let n = self.tree.n_items();
+        if !self.flat.get() {
+            self.reveal(row);
+        }
+        let tree = self.tree.borrow().clone();
+        let n = tree.n_items();
         if n == 0 {
             return;
         }
-        // Positions are ordered by field index: binary search.
-        let (mut lo, mut hi) = (0u32, n);
-        while lo < hi {
-            let mid = lo + (hi - lo) / 2;
-            if self.field_at(mid).is_some_and(|f| f < row) {
-                lo = mid + 1;
-            } else {
-                hi = mid;
-            }
-        }
-        let pos = lo.min(n - 1);
+        let pos = position_of(&tree, row).min(n - 1);
         let flags = if select { gtk::ListScrollFlags::SELECT } else { gtk::ListScrollFlags::NONE };
         self.quiet.set(true);
         self.view.scroll_to(pos, None::<&gtk::ColumnViewColumn>, flags, None);
         self.quiet.set(false);
     }
+}
+
+/// The first table position showing field `row` or a later one: positions
+/// are ordered by field index, in the tree as in the filtered list.
+fn position_of(tree: &gtk::TreeListModel, row: usize) -> u32 {
+    let (mut lo, mut hi) = (0u32, tree.n_items());
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        if field_of(tree.item(mid)).is_some_and(|f| f < row) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    lo
 }
 
 /// The field-data cell: decoded summary (Find hits highlighted) or hex,
@@ -834,7 +971,7 @@ fn data_markup(state: &State, row: &FieldRow, i: usize) -> String {
         String::new()
     } else {
         let label = ngettext_f("{n} triplet", "{n} triplets", n, &[("n", &n.to_string())]);
-        format!("   <span foreground=\"{}\">{}</span>", link_color(), esc(&label))
+        format!("   <span alpha=\"60%\">{}</span>", esc(&label))
     };
     if row.data.is_empty() {
         return format!("{}{suffix}", mono(&row.preview, hex_color()));
@@ -844,12 +981,11 @@ fn data_markup(state: &State, row: &FieldRow, i: usize) -> String {
     format!("{text}{suffix}")
 }
 
-fn apply_classes(widget: &gtk::Widget, state: &State, line: Line, offset_cell: bool) {
-    let field = matches!(line, Line::Field(_));
-    for (class, on) in state.row_classes(line.row()) {
-        set_class(widget, class, field && on);
+fn apply_classes(widget: &gtk::Widget, state: &State, row: usize, offset_cell: bool) {
+    for (class, on) in state.row_classes(row) {
+        set_class(widget, class, on);
     }
-    set_class(widget, "on-page", offset_cell && field && state.on_page(line.row()));
+    set_class(widget, "on-page", offset_cell && state.on_page(row));
 }
 
 fn set_class(widget: &gtk::Widget, class: &str, on: bool) {

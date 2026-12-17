@@ -41,3 +41,8 @@
   background-color: alpha(black, 0.55);
   color: white;
 }
+
+/* The triplets of the selected field, under the table. */
+.triplet-details {
+  padding: 8px 10px;
+}

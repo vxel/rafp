@@ -9,12 +9,14 @@ Presentation / MO:DCA) files, written in Rust.
 
 The window splits in two panes that are linked together:
 
-- **Inspector**: the full structured-field table.
+- **Inspector**: the full structured-field tree.
   - Each field shows its offset, ID, name, token and size, plus a readable
     one-line decode: PTX/NOP/TLE text, page and image geometry, font metrics,
     code pages and object maps.
-  - Select a field to jump to its page and flash the content it produced;
-    expand it (arrow, double-click or Enter) to see its decoded triplets.
+  - Fold or unfold a Begin field (arrow, double-click or Enter) to hide or
+    show the fields it encloses, up to its End field.
+  - Select a field to jump to its page and flash the content it produced,
+    and to list its decoded triplets under the table.
   - Filter by field type (several types at once).
   - Find text in PTX, NOP or TLE fields, or by field type, with a case toggle
     and previous/next.
@@ -44,7 +46,7 @@ pages) are shown in the footer under the page.
 | F9                               | Show or hide the inspector                                         |
 | Page Down / Page Up              | Next / previous page (pointer or focus in the page pane)           |
 | Ctrl+plus / Ctrl+minus / Ctrl+0  | Zoom in / out / real size (also Ctrl + wheel, or a touchpad pinch) |
-| Enter or double-click on a field | Expand its triplets                                                |
+| Enter or double-click on a field | Fold or unfold a Begin field                                       |
 | F10                              | Main menu                                                          |
 | Ctrl+Q                           | Quit                                                               |
 Banners warn about page-less **AFP resources** (fonts, overlays, images) and

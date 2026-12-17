@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: rafp\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-26 17:09+0100\n"
+"POT-Creation-Date: 2026-12-17 13:44+0100\n"
 "PO-Revision-Date: 2026-10-26 15:29+0100\n"
 "Last-Translator: Cédric de Launois\n"
 "Language-Team: French\n"
@@ -16,27 +16,27 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
-#: crates/afp-viewer/src/app.rs:72 crates/afp-viewer/src/app.rs:96
+#: crates/afp-viewer/src/app.rs:73 crates/afp-viewer/src/app.rs:97
 msgid "Open AFP File…"
 msgstr "Ouvrir un fichier AFP…"
 
-#: crates/afp-viewer/src/app.rs:84
+#: crates/afp-viewer/src/app.rs:85
 msgid "Default Encoding"
 msgstr "Encodage par défaut"
 
-#: crates/afp-viewer/src/app.rs:85
+#: crates/afp-viewer/src/app.rs:86
 msgid "Small Text in Embedded Font"
 msgstr "Petit texte dans la police intégrée"
 
-#: crates/afp-viewer/src/app.rs:89
+#: crates/afp-viewer/src/app.rs:90
 msgid "About rafp"
 msgstr "À propos de rafp"
 
-#: crates/afp-viewer/src/app.rs:103
+#: crates/afp-viewer/src/app.rs:104
 msgid "Open an AFP File"
 msgstr "Ouvrir un fichier AFP"
 
-#: crates/afp-viewer/src/app.rs:105
+#: crates/afp-viewer/src/app.rs:106
 msgid ""
 "Inspect its structured fields and render its pages. You can also drop a file "
 "on this window."
@@ -44,49 +44,49 @@ msgstr ""
 "Inspectez ses champs structurés et affichez ses pages. Vous pouvez aussi "
 "déposer un fichier sur cette fenêtre."
 
-#: crates/afp-viewer/src/app.rs:121
+#: crates/afp-viewer/src/app.rs:122
 msgid "Main Menu"
 msgstr "Menu principal"
 
-#: crates/afp-viewer/src/app.rs:126
+#: crates/afp-viewer/src/app.rs:127
 msgid "Toggle the Inspector (F9)"
 msgstr "Afficher ou masquer l’inspecteur (F9)"
 
-#: crates/afp-viewer/src/app.rs:158
+#: crates/afp-viewer/src/app.rs:159
 msgid "Drop the AFP file to open it"
 msgstr "Déposez le fichier AFP pour l’ouvrir"
 
-#: crates/afp-viewer/src/app.rs:475
+#: crates/afp-viewer/src/app.rs:500
 #, rust-format
 msgid "Cannot read {file}: {error}"
 msgstr "Impossible de lire {file} : {error}"
 
-#: crates/afp-viewer/src/app.rs:503
+#: crates/afp-viewer/src/app.rs:528
 msgid "AFP files"
 msgstr "Fichiers AFP"
 
-#: crates/afp-viewer/src/app.rs:508
+#: crates/afp-viewer/src/app.rs:533
 msgid "All files"
 msgstr "Tous les fichiers"
 
-#: crates/afp-viewer/src/app.rs:513
+#: crates/afp-viewer/src/app.rs:538
 msgid "Open AFP File"
 msgstr "Ouvrir un fichier AFP"
 
-#: crates/afp-viewer/src/app.rs:523
+#: crates/afp-viewer/src/app.rs:548
 #, rust-format
 msgid "The file chooser could not be shown: {error}"
 msgstr "Le sélecteur de fichiers n’a pas pu s’afficher : {error}"
 
-#: crates/afp-viewer/src/app.rs:540
+#: crates/afp-viewer/src/app.rs:565
 msgid "Loading…"
 msgstr "Chargement…"
 
-#: crates/afp-viewer/src/app.rs:617
+#: crates/afp-viewer/src/app.rs:642
 msgid "Cannot open this file"
 msgstr "Impossible d’ouvrir ce fichier"
 
-#: crates/afp-viewer/src/app.rs:623
+#: crates/afp-viewer/src/app.rs:648
 #, rust-format
 msgid ""
 "This file is an AFP resource ({kind}), not a printable document: it has no "
@@ -100,7 +100,7 @@ msgstr ""
 "champs structurés sont listés ci-dessous ; il ne contient aucun contenu à "
 "afficher."
 
-#: crates/afp-viewer/src/app.rs:630
+#: crates/afp-viewer/src/app.rs:655
 #, rust-format
 msgid ""
 "This file is an AFP resource ({kind}), not a printable document: it has no "
@@ -113,11 +113,11 @@ msgstr ""
 "c’est pourquoi la plupart des visionneuses AFP ne peuvent pas l’ouvrir. Une "
 "vue reconstituée de son contenu est affichée à droite."
 
-#: crates/afp-viewer/src/app.rs:636
+#: crates/afp-viewer/src/app.rs:661
 msgid "AFP Resource"
 msgstr "Ressource AFP"
 
-#: crates/afp-viewer/src/app.rs:641
+#: crates/afp-viewer/src/app.rs:666
 #, rust-format
 msgid ""
 "This document references {n} external font resource that is not embedded in "
@@ -138,16 +138,16 @@ msgstr[1] ""
 "pas les charger, donc le texte qui les utilise est dessiné avec une police "
 "de substitution :"
 
-#: crates/afp-viewer/src/app.rs:653
+#: crates/afp-viewer/src/app.rs:678
 #, rust-format
 msgid "{name} (text decoded via {codec})"
 msgstr "{name} (texte décodé avec {codec})"
 
-#: crates/afp-viewer/src/app.rs:659
+#: crates/afp-viewer/src/app.rs:684
 msgid "Missing Resources"
 msgstr "Ressources manquantes"
 
-#: crates/afp-viewer/src/app.rs:670
+#: crates/afp-viewer/src/app.rs:695
 msgid ""
 "AFP / MO:DCA file inspector and renderer, a Rust port of readAFP.\n"
 "\n"
@@ -162,163 +162,163 @@ msgstr ""
 "FOCA matricielles, Type 1 et CFF."
 
 #. Translators: your name(s), one per line, shown in the About dialog.
-#: crates/afp-viewer/src/app.rs:675
+#: crates/afp-viewer/src/app.rs:700
 msgid "translator-credits"
 msgstr "Cédric de Launois"
 
-#: crates/afp-viewer/src/app.rs:679
+#: crates/afp-viewer/src/app.rs:704
 msgid "readAFP on GitHub"
 msgstr "readAFP sur GitHub"
 
-#: crates/afp-viewer/src/app.rs:680
+#: crates/afp-viewer/src/app.rs:705
 msgid "Based on readAFP"
 msgstr "Basé sur readAFP"
 
-#: crates/afp-viewer/src/app.rs:728
+#: crates/afp-viewer/src/app.rs:753
 msgid "cp500 (international, default)"
 msgstr "cp500 (international, par défaut)"
 
-#: crates/afp-viewer/src/app.rs:729
+#: crates/afp-viewer/src/app.rs:754
 msgid "cp037 (US / Canada)"
 msgstr "cp037 (États-Unis / Canada)"
 
-#: crates/afp-viewer/src/app.rs:730
+#: crates/afp-viewer/src/app.rs:755
 msgid "cp273 (Germany / Austria)"
 msgstr "cp273 (Allemagne / Autriche)"
 
-#: crates/afp-viewer/src/app.rs:731
+#: crates/afp-viewer/src/app.rs:756
 msgid "cp1047 (Latin-1 open systems)"
 msgstr "cp1047 (Latin-1, systèmes ouverts)"
 
-#: crates/afp-viewer/src/app.rs:732
+#: crates/afp-viewer/src/app.rs:757
 msgid "cp1141 (Germany, euro)"
 msgstr "cp1141 (Allemagne, euro)"
 
-#: crates/afp-viewer/src/app.rs:740
+#: crates/afp-viewer/src/app.rs:765
 msgid "font character set"
 msgstr "jeu de caractères de police"
 
-#: crates/afp-viewer/src/app.rs:741
+#: crates/afp-viewer/src/app.rs:766
 msgid "character set"
 msgstr "jeu de caractères"
 
-#: crates/afp-viewer/src/app.rs:742
+#: crates/afp-viewer/src/app.rs:767
 msgid "coded font"
 msgstr "police codée"
 
-#: crates/afp-viewer/src/app.rs:743
+#: crates/afp-viewer/src/app.rs:768
 msgid "code page"
 msgstr "page de codes"
 
-#: crates/afp-viewer/src/app.rs:744
+#: crates/afp-viewer/src/app.rs:769
 msgid "page overlay"
 msgstr "overlay de page"
 
-#: crates/afp-viewer/src/app.rs:745
+#: crates/afp-viewer/src/app.rs:770
 msgid "page segment"
 msgstr "segment de page"
 
-#: crates/afp-viewer/src/app.rs:746
+#: crates/afp-viewer/src/app.rs:771
 msgid "IOCA image"
 msgstr "image IOCA"
 
-#: crates/afp-viewer/src/app.rs:747
+#: crates/afp-viewer/src/app.rs:772
 msgid "GOCA graphics"
 msgstr "graphique GOCA"
 
-#: crates/afp-viewer/src/app.rs:748
+#: crates/afp-viewer/src/app.rs:773
 msgid "BCOCA bar code"
 msgstr "code-barres BCOCA"
 
-#: crates/afp-viewer/src/app.rs:749
+#: crates/afp-viewer/src/app.rs:774
 msgid "object container"
 msgstr "conteneur d’objets"
 
-#: crates/afp-viewer/src/app.rs:750
+#: crates/afp-viewer/src/app.rs:775
 msgid "resource group"
 msgstr "groupe de ressources"
 
-#: crates/afp-viewer/src/app.rs:751
+#: crates/afp-viewer/src/app.rs:776
 msgid "object resource"
 msgstr "ressource d’objet"
 
-#: crates/afp-viewer/src/inspector.rs:30
+#: crates/afp-viewer/src/inspector.rs:32
 msgid "PTX Text"
 msgstr "Texte PTX"
 
-#: crates/afp-viewer/src/inspector.rs:31
+#: crates/afp-viewer/src/inspector.rs:33
 msgid "NOP Text"
 msgstr "Texte NOP"
 
-#: crates/afp-viewer/src/inspector.rs:32
+#: crates/afp-viewer/src/inspector.rs:34
 msgid "TLE Tags"
 msgstr "Balises TLE"
 
-#: crates/afp-viewer/src/inspector.rs:33
+#: crates/afp-viewer/src/inspector.rs:35
 msgid "Field Type"
 msgstr "Type de champ"
 
-#: crates/afp-viewer/src/inspector.rs:163
+#: crates/afp-viewer/src/inspector.rs:228
 msgid "Find…"
 msgstr "Rechercher…"
 
-#: crates/afp-viewer/src/inspector.rs:166
+#: crates/afp-viewer/src/inspector.rs:231
 msgid "What to search"
 msgstr "Où chercher"
 
-#: crates/afp-viewer/src/inspector.rs:167
+#: crates/afp-viewer/src/inspector.rs:232
 msgid "Match Case"
 msgstr "Respecter la casse"
 
-#: crates/afp-viewer/src/inspector.rs:168
+#: crates/afp-viewer/src/inspector.rs:233
 msgid "Previous Match"
 msgstr "Résultat précédent"
 
-#: crates/afp-viewer/src/inspector.rs:169
+#: crates/afp-viewer/src/inspector.rs:234
 msgid "Next Match"
 msgstr "Résultat suivant"
 
-#: crates/afp-viewer/src/inspector.rs:197
+#: crates/afp-viewer/src/inspector.rs:262
 msgid "Click a type to filter the table (several at once)."
 msgstr "Cliquez sur un type pour filtrer le tableau (plusieurs à la fois)."
 
-#: crates/afp-viewer/src/inspector.rs:202
+#: crates/afp-viewer/src/inspector.rs:267
 msgid "Clear Filter"
 msgstr "Effacer le filtre"
 
-#: crates/afp-viewer/src/inspector.rs:308
+#: crates/afp-viewer/src/inspector.rs:387
 msgid "Offset"
 msgstr "Position"
 
 #. Translators: column of structured-field identifiers (hexadecimal codes).
-#: crates/afp-viewer/src/inspector.rs:310
+#: crates/afp-viewer/src/inspector.rs:389
 msgid "ID"
 msgstr "ID"
 
-#: crates/afp-viewer/src/inspector.rs:311
+#: crates/afp-viewer/src/inspector.rs:390
 msgid "Structured Field"
 msgstr "Champ structuré"
 
-#: crates/afp-viewer/src/inspector.rs:312
+#: crates/afp-viewer/src/inspector.rs:391
 msgid "Name"
 msgstr "Nom"
 
-#: crates/afp-viewer/src/inspector.rs:313
+#: crates/afp-viewer/src/inspector.rs:392
 msgid "Size"
 msgstr "Taille"
 
-#: crates/afp-viewer/src/inspector.rs:314
+#: crates/afp-viewer/src/inspector.rs:393
 msgid "Field Data"
 msgstr "Données du champ"
 
-#: crates/afp-viewer/src/inspector.rs:387
+#: crates/afp-viewer/src/inspector.rs:471
 #, rust-format
 msgid "{n} data byte"
 msgid_plural "{n} data bytes"
 msgstr[0] "{n} octet de données"
 msgstr[1] "{n} octets de données"
 
-#: crates/afp-viewer/src/inspector.rs:397
+#: crates/afp-viewer/src/inspector.rs:481
 #, rust-format
 msgid ""
 "{data}\n"
@@ -329,146 +329,162 @@ msgstr ""
 "\n"
 "hexa : {hex}"
 
-#: crates/afp-viewer/src/inspector.rs:624
+#: crates/afp-viewer/src/inspector.rs:673
+msgid "Select a field to see its triplets."
+msgstr "Sélectionnez un champ pour voir ses triplets."
+
+#: crates/afp-viewer/src/inspector.rs:680
+#, rust-format
+msgid "{field}: no triplets"
+msgstr "{field} : aucun triplet"
+
+#: crates/afp-viewer/src/inspector.rs:683
+#, rust-format
+msgid "{field}: {n} triplet"
+msgid_plural "{field}: {n} triplets"
+msgstr[0] "{field} : {n} triplet"
+msgstr[1] "{field} : {n} triplets"
+
+#: crates/afp-viewer/src/inspector.rs:738
 #, rust-format
 msgid "Field Counts ({n} type)"
 msgid_plural "Field Counts ({n} types)"
 msgstr[0] "Nombre de champs ({n} type)"
 msgstr[1] "Nombre de champs ({n} types)"
 
-#: crates/afp-viewer/src/inspector.rs:733
+#: crates/afp-viewer/src/inspector.rs:858
 #, rust-format
 msgid "{current} / {total}"
 msgstr "{current} / {total}"
 
-#: crates/afp-viewer/src/inspector.rs:736
+#: crates/afp-viewer/src/inspector.rs:861
 msgid "No matches"
 msgstr "Aucun résultat"
 
-#: crates/afp-viewer/src/inspector.rs:823
+#: crates/afp-viewer/src/inspector.rs:973
 #, rust-format
 msgid "{n} triplet"
 msgid_plural "{n} triplets"
 msgstr[0] "{n} triplet"
 msgstr[1] "{n} triplets"
 
-#: crates/afp-viewer/src/page_view.rs:79
+#: crates/afp-viewer/src/page_view.rs:80
 msgid "Zoom In"
 msgstr "Zoom avant"
 
-#: crates/afp-viewer/src/page_view.rs:80
+#: crates/afp-viewer/src/page_view.rs:81
 msgid "Zoom Out"
 msgstr "Zoom arrière"
 
-#: crates/afp-viewer/src/page_view.rs:95
+#: crates/afp-viewer/src/page_view.rs:96
 msgid "Document as PDF…"
 msgstr "Document en PDF…"
 
-#: crates/afp-viewer/src/page_view.rs:96
+#: crates/afp-viewer/src/page_view.rs:97
 msgid "All Text as .txt…"
 msgstr "Tout le texte en .txt…"
 
-#: crates/afp-viewer/src/page_view.rs:99
+#: crates/afp-viewer/src/page_view.rs:100
 msgid "Page as PDF…"
 msgstr "Page en PDF…"
 
-#: crates/afp-viewer/src/page_view.rs:100
+#: crates/afp-viewer/src/page_view.rs:101
 msgid "Page as SVG…"
 msgstr "Page en SVG…"
 
-#: crates/afp-viewer/src/page_view.rs:101
+#: crates/afp-viewer/src/page_view.rs:102
 msgid "Page as PNG (300 dpi)…"
 msgstr "Page en PNG (300 dpi)…"
 
-#: crates/afp-viewer/src/page_view.rs:111
+#: crates/afp-viewer/src/page_view.rs:112
 msgid "First Page"
 msgstr "Première page"
 
-#: crates/afp-viewer/src/page_view.rs:112
+#: crates/afp-viewer/src/page_view.rs:113
 msgid "Previous Page (Page Up)"
 msgstr "Page précédente (Page préc.)"
 
-#: crates/afp-viewer/src/page_view.rs:113
+#: crates/afp-viewer/src/page_view.rs:114
 msgid "Next Page (Page Down)"
 msgstr "Page suivante (Page suiv.)"
 
-#: crates/afp-viewer/src/page_view.rs:114
+#: crates/afp-viewer/src/page_view.rs:115
 msgid "Last Page"
 msgstr "Dernière page"
 
-#: crates/afp-viewer/src/page_view.rs:117
+#: crates/afp-viewer/src/page_view.rs:118
 msgid "Page Number"
 msgstr "Numéro de page"
 
-#: crates/afp-viewer/src/page_view.rs:134
+#: crates/afp-viewer/src/page_view.rs:135
 msgid "Copy Text"
 msgstr "Copier le texte"
 
-#: crates/afp-viewer/src/page_view.rs:135
+#: crates/afp-viewer/src/page_view.rs:136
 msgid "Copy this page's text"
 msgstr "Copier le texte de cette page"
 
-#: crates/afp-viewer/src/page_view.rs:139
+#: crates/afp-viewer/src/page_view.rs:140
 msgid "Export"
 msgstr "Exporter"
 
-#: crates/afp-viewer/src/page_view.rs:141
+#: crates/afp-viewer/src/page_view.rs:142
 msgid "Export the document or this page"
 msgstr "Exporter le document ou cette page"
 
-#: crates/afp-viewer/src/page_view.rs:146
+#: crates/afp-viewer/src/page_view.rs:147
 msgid "Zoom (Ctrl + wheel)"
 msgstr "Zoom (Ctrl + molette)"
 
-#: crates/afp-viewer/src/page_view.rs:167
-#: crates/afp-viewer/src/page_view.rs:641
+#: crates/afp-viewer/src/page_view.rs:168
+#: crates/afp-viewer/src/page_view.rs:645
 msgid "Fidelity Notes"
 msgstr "Notes de fidélité"
 
-#: crates/afp-viewer/src/page_view.rs:172
+#: crates/afp-viewer/src/page_view.rs:173
 msgid "All Notes"
 msgstr "Toutes les notes"
 
-#: crates/afp-viewer/src/page_view.rs:172
+#: crates/afp-viewer/src/page_view.rs:173
 msgid "Fonts Only"
 msgstr "Polices seulement"
 
-#: crates/afp-viewer/src/page_view.rs:173
+#: crates/afp-viewer/src/page_view.rs:174
 msgid "Which fidelity notes to highlight"
 msgstr "Notes de fidélité à mettre en évidence"
 
-#: crates/afp-viewer/src/page_view.rs:402
+#: crates/afp-viewer/src/page_view.rs:406
 msgid "Why this may differ"
 msgstr "Pourquoi le rendu peut différer"
 
-#: crates/afp-viewer/src/page_view.rs:506
+#: crates/afp-viewer/src/page_view.rs:510
 msgid "Rendering…"
 msgstr "Rendu en cours…"
 
-#: crates/afp-viewer/src/page_view.rs:514
+#: crates/afp-viewer/src/page_view.rs:518
 #, rust-format
 msgid "Page {n} of {total}"
 msgstr "Page {n} sur {total}"
 
-#: crates/afp-viewer/src/page_view.rs:517
+#: crates/afp-viewer/src/page_view.rs:521
 #, rust-format
 msgid "of {n}"
 msgstr "sur {n}"
 
-#: crates/afp-viewer/src/page_view.rs:576
+#: crates/afp-viewer/src/page_view.rs:580
 msgid "This page cannot be drawn."
 msgstr "Impossible d’afficher cette page."
 
-#: crates/afp-viewer/src/page_view.rs:639
+#: crates/afp-viewer/src/page_view.rs:643
 #, rust-format
 msgid "Fidelity Notes ({n})"
 msgstr "Notes de fidélité ({n})"
 
-#: crates/afp-viewer/src/page_view.rs:644
+#: crates/afp-viewer/src/page_view.rs:648
 msgid "Nothing on this page is approximated: it is rendered faithfully."
 msgstr "Rien n’est approximé sur cette page : son rendu est fidèle."
 
-#: crates/afp-viewer/src/page_view.rs:647
+#: crates/afp-viewer/src/page_view.rs:651
 #, rust-format
 msgid ""
 "{n} approximated region highlighted; hover it to see why. Click to hide."
@@ -481,7 +497,7 @@ msgstr[1] ""
 "{n} zones approximées mises en évidence ; survolez-en une pour savoir "
 "pourquoi. Cliquez pour masquer."
 
-#: crates/afp-viewer/src/page_view.rs:654
+#: crates/afp-viewer/src/page_view.rs:658
 #, rust-format
 msgid ""
 "{n} approximated region on this page: click to highlight it and see why on "
@@ -496,47 +512,47 @@ msgstr[1] ""
 "{n} zones approximées sur cette page : cliquez pour les mettre en évidence, "
 "puis survolez-les pour savoir pourquoi."
 
-#: crates/afp-viewer/src/page_view.rs:695
+#: crates/afp-viewer/src/page_view.rs:699
 #, rust-format
 msgid "X {x} mm   Y {y} mm"
 msgstr "X {x} mm   Y {y} mm"
 
-#: crates/afp-viewer/src/page_view.rs:760
+#: crates/afp-viewer/src/page_view.rs:764
 msgid "Page text copied"
 msgstr "Texte de la page copié"
 
-#: crates/afp-viewer/src/page_view.rs:785
+#: crates/afp-viewer/src/page_view.rs:789
 msgid "Text"
 msgstr "Texte"
 
-#: crates/afp-viewer/src/page_view.rs:800
+#: crates/afp-viewer/src/page_view.rs:804
 msgid "PNG image"
 msgstr "Image PNG"
 
-#: crates/afp-viewer/src/page_view.rs:800
+#: crates/afp-viewer/src/page_view.rs:804
 msgid "SVG image"
 msgstr "Image SVG"
 
-#: crates/afp-viewer/src/page_view.rs:818
+#: crates/afp-viewer/src/page_view.rs:822
 msgid "PDF document"
 msgstr "Document PDF"
 
-#: crates/afp-viewer/src/page_view.rs:822
+#: crates/afp-viewer/src/page_view.rs:826
 #, rust-format
 msgid "Exporting {n} pages as PDF…"
 msgstr "Export de {n} pages en PDF…"
 
-#: crates/afp-viewer/src/page_view.rs:838
+#: crates/afp-viewer/src/page_view.rs:842
 #, rust-format
 msgid "Saved {file}"
 msgstr "{file} enregistré"
 
-#: crates/afp-viewer/src/page_view.rs:840
+#: crates/afp-viewer/src/page_view.rs:844
 #, rust-format
 msgid "Could not save: {error}"
 msgstr "Enregistrement impossible : {error}"
 
-#: crates/afp-viewer/src/page_view.rs:841
+#: crates/afp-viewer/src/page_view.rs:845
 msgid "Could not save: the export failed"
 msgstr "Enregistrement impossible : l’export a échoué"
 
