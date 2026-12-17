@@ -280,6 +280,52 @@ struct ImageObject {
     crisp: bool,
     /// x/y are in `upi` units (IM image), not page units.
     scaled_pos: bool,
+    /// The image's own size in `upi` units (pels at its resolution), when known.
+    natural: Option<(i64, i64)>,
+    /// The image-to-object-area mapping option (MIO or IOB triplet X'04').
+    mapping: Option<u8>,
+}
+
+/// Mapping options of the Mapping Option triplet (X'04').
+mod mapping {
+    pub const POSITION: u8 = 0x00;
+    pub const POSITION_AND_TRIM: u8 = 0x10;
+    pub const CENTER_AND_TRIM: u8 = 0x30;
+    pub const REPLICATE_AND_TRIM: u8 = 0x41;
+    pub const SCALE_TO_FILL: u8 = 0x60;
+}
+
+/// The mapping option of a Mapping Option triplet (X'04') among `triplets`.
+fn mapping_option(triplets: &[u8]) -> Option<u8> {
+    parse_triplets(triplets).into_iter().find(|(tid, t)| *tid == 0x04 && !t.is_empty()).map(|(_, t)| t[0])
+}
+
+/// The mapping option of an MIO field (a repeating group: 2-byte length, then triplets).
+pub fn parse_mio(data: &[u8]) -> Option<u8> {
+    mapping_option(crate::util::tail(data, 2))
+}
+
+/// Places an image in its object area (`x, y, width, height`, page units) as
+/// its mapping option says. `natural` is the image's own size in page units.
+/// Without a mapping, or a size, the image is scaled to fit, centered.
+fn map_image(img: &mut ImageRef, mapping: Option<u8>, natural: Option<(i64, i64)>) {
+    let (Some(option), Some((nw, nh))) = (mapping, natural) else { return };
+    let area = (img.x, img.y, img.width, img.height);
+    match option {
+        mapping::SCALE_TO_FILL => img.stretch = true,
+        mapping::POSITION | mapping::POSITION_AND_TRIM | mapping::REPLICATE_AND_TRIM => {
+            (img.width, img.height, img.stretch) = (nw, nh, true);
+            if option != mapping::POSITION {
+                img.clip = Some(area);
+            }
+        }
+        mapping::CENTER_AND_TRIM => {
+            img.x += (area.2 - nw) / 2;
+            img.y += (area.3 - nh) / 2;
+            (img.width, img.height, img.stretch, img.clip) = (nw, nh, true, Some(area));
+        }
+        _ => {}
+    }
 }
 
 /// `(units_per_inch, width, height)` from OBD triplets.
@@ -305,7 +351,7 @@ pub fn parse_obp(data: &[u8]) -> (i64, i64) {
     (s24_at(data, 2) as i64, s24_at(data, 5) as i64)
 }
 
-fn finish_image_object(ipd: &[u8], obd: Option<&[u8]>, obp: Option<&[u8]>) -> Option<ImageObject> {
+fn finish_image_object(ipd: &[u8], obd: Option<&[u8]>, obp: Option<&[u8]>, mio: Option<&[u8]>) -> Option<ImageObject> {
     let segment = parse_image_segment(ipd)?;
     let (mime, payload, bands) = match image_blob(&segment) {
         Some((mime, payload)) => (mime.to_string(), payload, None),
@@ -333,10 +379,18 @@ fn finish_image_object(ipd: &[u8], obd: Option<&[u8]>, obp: Option<&[u8]>) -> Op
         return None;
     }
     let (x, y) = obp.map(parse_obp).unwrap_or((0, 0));
+    let upi = upi.unwrap_or(1440);
+    // The IPD resolution is in pels per 10 inches.
+    let natural = (segment.hres > 0 && segment.vres > 0).then(|| {
+        (
+            scale(segment.width as i64 * 10, segment.hres as i64, upi),
+            scale(segment.height as i64 * 10, segment.vres as i64, upi),
+        )
+    });
     Some(ImageObject {
         mime,
         blob: Arc::new(payload),
-        upi: upi.unwrap_or(1440),
+        upi,
         width,
         height,
         x,
@@ -344,6 +398,8 @@ fn finish_image_object(ipd: &[u8], obd: Option<&[u8]>, obp: Option<&[u8]>) -> Op
         bands,
         crisp: false,
         scaled_pos: false,
+        natural,
+        mapping: mio.and_then(parse_mio),
     })
 }
 
@@ -364,6 +420,8 @@ fn parse_iob(
     let name = ebcdic_strip(&data[..8]);
     let (x, y) = (s24_at(data, 10) as i64, s24_at(data, 13) as i64);
     let (mut upi, mut width, mut height) = (None, 0i64, 0i64);
+    let mut mapping = mapping_option(&data[27..]);
+    let mut natural = None;
     for (tid, t) in parse_triplets(&data[27..]) {
         if tid == 0x4C && t.len() >= 7 {
             width = be_uint(t, 1, 3) as i64;
@@ -382,6 +440,8 @@ fn parse_iob(
             width = obj.width;
             height = obj.height;
         }
+        mapping = mapping.or(obj.mapping);
+        natural = obj.natural.map(|(w, h)| (scale(w, obj.upi, page_upi), scale(h, obj.upi, page_upi)));
         (obj.mime.clone(), obj.blob.clone(), obj.bands.clone(), obj.crisp)
     };
     if width <= 0 || height <= 0 {
@@ -391,6 +451,7 @@ fn parse_iob(
     let mut img = ImageRef::new(x, y, scale(width, from, page_upi), scale(height, from, page_upi), &mime, blob);
     img.bands = bands;
     img.crisp = crisp;
+    map_image(&mut img, mapping, natural);
     Some(img)
 }
 
@@ -574,6 +635,8 @@ fn include_segment(page: &mut Page, images: &HashMap<String, ImageObject>, ips: 
     );
     img.bands = obj.bands.clone();
     img.crisp = obj.crisp;
+    let natural = obj.natural.map(|(w, h)| (scale(w, obj.upi, upi), scale(h, obj.upi, upi)));
+    map_image(&mut img, obj.mapping, natural);
     page.push_image(img);
 }
 

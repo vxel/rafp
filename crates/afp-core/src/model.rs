@@ -238,6 +238,11 @@ pub struct ImageRef {
     pub recolor: Option<String>,
     pub notes: Vec<FidelityNote>,
     pub rotate: Option<Rotation>,
+    /// Draw the image exactly over x/y/width/height; otherwise fit it in
+    /// that box, keeping its aspect ratio, centered (scale to fit).
+    pub stretch: bool,
+    /// Area (x, y, width, height) outside which the image is trimmed.
+    pub clip: Option<(i64, i64, i64, i64)>,
 }
 
 impl ImageRef {
@@ -254,6 +259,8 @@ impl ImageRef {
             recolor: None,
             notes: Vec::new(),
             rotate: None,
+            stretch: false,
+            clip: None,
         }
     }
 }

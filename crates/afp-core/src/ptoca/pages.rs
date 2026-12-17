@@ -93,6 +93,8 @@ impl FontResources {
 struct ObjectArea<'a> {
     obd: Option<&'a [u8]>,
     obp: Option<&'a [u8]>,
+    /// The image's mapping option field (MIO), for an IOCA image.
+    mio: Option<&'a [u8]>,
 }
 
 /// An IOCA image object being captured (BIM...EIM).
@@ -217,6 +219,7 @@ impl<'a> PageBuilder<'a> {
             sf::EIM if self.image.is_some() => self.end_image(),
             sf::OBD if self.capturing_object() => self.area.obd = Some(d),
             sf::OBP if self.capturing_object() => self.area.obp = Some(d),
+            sf::MIO if self.capturing_object() => self.area.mio = Some(d),
             sf::IPD => {
                 if let Some(image) = &mut self.image {
                     image.ipd.extend_from_slice(d);
@@ -340,7 +343,7 @@ impl<'a> PageBuilder<'a> {
 
     fn end_image(&mut self) {
         let Some(image) = self.image.take() else { return };
-        let Some(obj) = finish_image_object(&image.ipd, self.area.obd, self.area.obp) else { return };
+        let Some(obj) = finish_image_object(&image.ipd, self.area.obd, self.area.obp, self.area.mio) else { return };
         self.file_object(obj, image.name, |obj, upi| {
             let mut img = ImageRef::new(
                 obj.x,
@@ -352,6 +355,8 @@ impl<'a> PageBuilder<'a> {
             );
             img.bands = obj.bands.clone();
             img.crisp = obj.crisp;
+            let natural = obj.natural.map(|(w, h)| (scale(w, obj.upi, upi), scale(h, obj.upi, upi)));
+            map_image(&mut img, obj.mapping, natural);
             img
         });
     }
@@ -372,6 +377,8 @@ impl<'a> PageBuilder<'a> {
             bands: None,
             crisp: true,
             scaled_pos: true,
+            natural: None,
+            mapping: None,
         };
         self.file_object(obj, capture.name, |obj, upi| {
             let mut img = ImageRef::new(

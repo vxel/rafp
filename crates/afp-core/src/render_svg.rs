@@ -81,9 +81,22 @@ fn rotate_attr(rotate: Option<Rotation>) -> String {
     }
 }
 
-fn image_markup(img: &ImageRef, id: &str) -> String {
+/// The image's markup, inside a clip group when the image is trimmed.
+fn image_markup(img: &ImageRef, id: &str, index: usize) -> String {
+    let inner = image_element(img, id);
+    match img.clip {
+        Some((x, y, w, h)) => format!(
+            "<clipPath id=\"clip-i{index}\"><rect x=\"{x}\" y=\"{y}\" width=\"{w}\" height=\"{h}\"/></clipPath>\
+             <g clip-path=\"url(#clip-i{index})\">{inner}</g>"
+        ),
+        None => inner,
+    }
+}
+
+fn image_element(img: &ImageRef, id: &str) -> String {
+    let aspect = if img.stretch { "none" } else { "xMidYMid meet" };
     let bx = format!(
-        "x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" preserveAspectRatio=\"xMidYMid meet\"",
+        "x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" preserveAspectRatio=\"{aspect}\"",
         img.x, img.y, img.width, img.height
     );
     let fid = fidelity_attr(&img.notes);
@@ -213,7 +226,7 @@ fn page_svg(page: &Page, ids: bool) -> String {
         ));
     }
     for (ii, img) in page.images.iter().enumerate() {
-        out.push_str(&image_markup(img, &element_id(ids, 'i', ii)));
+        out.push_str(&image_markup(img, &element_id(ids, 'i', ii), ii));
     }
     for (gi, vg) in page.graphics.iter().enumerate() {
         out.push_str(&vector_graphic_markup(vg, &element_id(ids, 'g', gi)));
@@ -341,5 +354,18 @@ mod tests {
         assert!(svg.contains("id=\"ink-k\""));
         assert!(svg.contains("mix-blend-mode:multiply"));
         assert!(svg.contains("filter=\"url(#glyphink-ff0000)\""));
+    }
+
+    #[test]
+    fn a_trimmed_image_is_clipped_to_its_area() {
+        let mut page = Page::with_size(1000, 800, 1440);
+        let mut img = ImageRef::new(10, 20, 300, 200, "image/png", Arc::new(vec![0x89]));
+        img.stretch = true;
+        img.clip = Some((10, 20, 250, 200));
+        page.push_image(img);
+        let svg = page_to_svg(&page);
+        assert!(svg.contains("<clipPath id=\"clip-i0\"><rect x=\"10\" y=\"20\" width=\"250\" height=\"200\"/>"));
+        assert!(svg.contains("clip-path=\"url(#clip-i0)\""));
+        assert!(svg.contains("preserveAspectRatio=\"none\""));
     }
 }

@@ -59,3 +59,55 @@ fn code_page_codec_from_its_descriptor() {
     assert!(!codecs.contains_key("T1GMCT00"));
     assert_eq!(codecs.get("T1V10500").map(|c| c.name()), Some("cp500"));
 }
+
+/// An image in a 4939x10881 object area at (916, 566), drawn from 1056x2267 pels at 300 dpi
+/// (5068x10881 page units at 1440 per inch), as Quadient Inspire writes a CIM overlay.
+fn mapped(mapping: Option<u8>) -> ImageRef {
+    let mut img = ImageRef::new(916, 566, 4939, 10881, "image/png", Arc::new(Vec::new()));
+    map_image(&mut img, mapping, Some((5068, 10881)));
+    img
+}
+
+#[test]
+fn position_and_trim_keeps_the_image_size_and_trims_it_to_the_area() {
+    let img = mapped(Some(0x10));
+    assert_eq!((img.x, img.y, img.width, img.height), (916, 566, 5068, 10881));
+    assert!(img.stretch);
+    assert_eq!(img.clip, Some((916, 566, 4939, 10881)));
+}
+
+#[test]
+fn position_keeps_the_image_size_untrimmed() {
+    let img = mapped(Some(0x00));
+    assert_eq!((img.width, img.height, img.clip), (5068, 10881, None));
+}
+
+#[test]
+fn center_and_trim_centers_the_image_in_the_area() {
+    let img = mapped(Some(0x30));
+    assert_eq!((img.x, img.y), (916 + (4939 - 5068) / 2, 566));
+    assert_eq!(img.clip, Some((916, 566, 4939, 10881)));
+}
+
+#[test]
+fn scale_to_fill_stretches_the_image_over_the_area() {
+    let img = mapped(Some(0x60));
+    assert_eq!((img.width, img.height, img.clip), (4939, 10881, None));
+    assert!(img.stretch);
+}
+
+#[test]
+fn scale_to_fit_or_no_mapping_fits_the_image_in_the_area() {
+    for option in [Some(0x20), None] {
+        let img = mapped(option);
+        assert_eq!((img.width, img.height, img.clip), (4939, 10881, None));
+        assert!(!img.stretch);
+    }
+}
+
+#[test]
+fn mio_mapping_option() {
+    // Repeating group length, then the Mapping Option triplet X'04' with Position and Trim.
+    assert_eq!(parse_mio(&[0x00, 0x05, 0x03, 0x04, 0x10]), Some(0x10));
+    assert_eq!(parse_mio(&[0x00, 0x02]), None);
+}
