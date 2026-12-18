@@ -407,8 +407,7 @@ impl TextState {
         }
         if has_non_space(&text) {
             if page.texts.len() < MAX_RUNS_PER_PAGE {
-                let (tx, ty) =
-                    if self.orientation == 90 || self.orientation == 270 { (self.b, self.i) } else { (self.i, self.b) };
+                let (tx, ty) = self.page_point(page);
                 let mut notes = info.notes.clone();
                 if dec.n_stripped > 0 {
                     notes.push(FidelityNote::new(
@@ -516,17 +515,34 @@ impl TextState {
             },
         };
         if has_non_space(&text) {
-            let mut run = TextRun::new(self.i, self.b, text);
+            let (x, y) = self.page_point(page);
+            let mut run = TextRun::new(x, y, text);
             run.font_id = self.font_id;
             run.src = self.field_offset;
             page.push_hidden_text(run);
         }
     }
 
+    /// Page position of the current (i, b) point for the STO orientation.
+    ///
+    /// The I-B coordinate system starts at the corner of the text presentation
+    /// space the inline and baseline axes leave from: top-left at 0°, top-right
+    /// at 90° (inline down, baseline left), bottom-right at 180°, bottom-left at
+    /// 270° (inline up, baseline right).
+    fn page_point(&self, page: &Page) -> (i64, i64) {
+        let (w, h) = (page.width, page.height);
+        match self.orientation {
+            90 => (w - self.b, self.i),
+            180 => (w - self.i, h - self.b),
+            270 => (self.b, h - self.i),
+            _ => (self.i, self.b),
+        }
+    }
+
     /// Page-space run origin and rotation for the current STO orientation.
-    fn oriented_origin(&self) -> (i64, i64, Option<Rotation>) {
+    fn oriented_origin(&self, page: &Page) -> (i64, i64, Option<Rotation>) {
         let o = self.orientation;
-        let (ox, oy) = if o == 90 || o == 270 { (self.b, self.i) } else { (self.i, self.b) };
+        let (ox, oy) = self.page_point(page);
         (ox, oy, if o != 0 { Some((o, ox, oy)) } else { None })
     }
 
@@ -549,7 +565,7 @@ impl TextState {
             return false;
         }
         self.record_embedded_text(page, data, emb);
-        let (ox, oy, rot) = self.oriented_origin();
+        let (ox, oy, rot) = self.oriented_origin(page);
         let (pel, advances) = emb.raster_advances(data, size, page.units_per_inch as f64);
         let em =
             if emb.point_size != 0.0 { py_round(emb.point_size / 72.0 * page.units_per_inch as f64) } else { size };
@@ -642,7 +658,7 @@ impl TextState {
         }
         if !paths.is_empty() {
             let fill = if self.color.is_empty() { DEFAULT_COLOR.to_string() } else { self.color.clone() };
-            let (ox, oy, rot) = self.oriented_origin();
+            let (ox, oy, rot) = self.oriented_origin(page);
             page.graphics.push(VectorGraphic {
                 x: ox,
                 y: oy - py_round(ascent as f64 * scale),
@@ -744,6 +760,31 @@ mod tests {
         assert_eq!((run.x, run.y, run.text.as_str(), run.font_size, run.src), (256, 512, "Hello", 240, Some(7)));
         assert_eq!(run.notes[0].cat, NoteCategory::Codepage);
         assert_eq!(st.i, 256 + 660);
+    }
+
+    #[test]
+    fn rotated_text_starts_from_its_corner() {
+        // STO (inline, baseline), AMI 4206, AMB 583, TRN "A" on an A4 page.
+        let sh = SharedFonts::new(Codec::cp500(), false);
+        let cases = [
+            ([0x00, 0x00, 0x2D, 0x00], (4206, 583)), // 0°, 90°: from the top-left corner
+            ([0x2D, 0x00, 0x5A, 0x00], (11905 - 583, 4206)), // 90°, 180°: from the top-right corner
+            ([0x5A, 0x00, 0x87, 0x00], (11905 - 4206, 16837 - 583)), // 180°, 270°: bottom-right
+            ([0x87, 0x00, 0x00, 0x00], (583, 16837 - 4206)), // 270°, 0°: bottom-left
+        ];
+        for (sto, (x, y)) in cases {
+            let mut page = Page::with_size(11905, 16837, 1440);
+            let mut st = TextState::new();
+            let mut data = vec![0x2B, 0xD3, 0x06, 0xF7];
+            data.extend_from_slice(&sto);
+            data.extend_from_slice(&[0x04, 0xC7, 0x10, 0x6E, 0x04, 0xD3, 0x02, 0x47, 0x03, 0xDA, 0xC1]);
+            for cs in parse_control_sequences(&data) {
+                st.apply(&cs, &mut page, &sh);
+            }
+            let run = &page.texts[0];
+            let o = (u16::from_be_bytes([sto[0], sto[1]]) / 128) as i64;
+            assert_eq!((run.x, run.y, run.orientation), (x, y, o), "STO {sto:02X?}");
+        }
     }
 
     #[test]
