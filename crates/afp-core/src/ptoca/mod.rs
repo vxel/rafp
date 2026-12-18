@@ -574,7 +574,7 @@ impl Overlays {
 }
 
 /// Composite a page overlay onto a page (IPO field): content shifted by the
-/// IPO offset and rescaled to the page resolution.
+/// IPO offset and rescaled to the page resolution, rotation centres included.
 fn include_overlay(page: &mut Page, overlay: &Page, ipo: &[u8]) {
     let ox = if ipo.len() >= 11 { s24_at(ipo, 8) as i64 } else { 0 };
     let oy = if ipo.len() >= 14 { s24_at(ipo, 11) as i64 } else { 0 };
@@ -604,6 +604,7 @@ fn include_overlay(page: &mut Page, overlay: &Page, ipo: &[u8]) {
         im.width = sz(im.width);
         im.height = sz(im.height);
         im.clip = im.clip.map(|(x, y, w, h)| (ox + sz(x), oy + sz(y), sz(w), sz(h)));
+        im.rotate = im.rotate.map(|(a, x, y)| (a, ox + sz(x), oy + sz(y)));
         page.push_image(im);
     }
     for g in &overlay.graphics {
@@ -612,6 +613,7 @@ fn include_overlay(page: &mut Page, overlay: &Page, ipo: &[u8]) {
         g.y = oy + sz(g.y);
         g.width = sz(g.width);
         g.height = sz(g.height);
+        g.rotate = g.rotate.map(|(a, x, y)| (a, ox + sz(x), oy + sz(y)));
         page.push_graphic(g);
     }
 }

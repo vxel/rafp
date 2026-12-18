@@ -127,3 +127,29 @@ fn an_overlay_offset_moves_the_trim_area_with_the_image() {
     assert_eq!((img.x, img.y, img.width, img.height), (1309, 566, 2304, 2030));
     assert_eq!(img.clip, Some((1309, 566, 2260, 2030)));
 }
+
+#[test]
+fn an_overlay_offset_moves_the_rotation_centres() {
+    // A glyph drawn as a graphic and an image, both turned 90° about (2, 4) in an overlay
+    // included at (10593, 3600): they turn about the shifted point, not the page corner.
+    let mut overlay = Page::with_size(614, 456, 1440);
+    let glyph = Arc::new(crate::goca::GocaGraphic { svg: "<path d=\"M0 0H1\"/>".into(), gps_w: 1, gps_h: 1 });
+    overlay.push_graphic(VectorGraphic {
+        x: 2,
+        y: -296,
+        width: 200,
+        height: 400,
+        graphic: glyph,
+        rotate: Some((90, 2, 4)),
+    });
+    let mut img = ImageRef::new(2, 4, 100, 100, "image/png", Arc::new(Vec::new()));
+    img.rotate = Some((90, 2, 4));
+    overlay.push_image(img);
+    let mut ipo = b"O1000004".to_vec();
+    ipo.extend([0x00, 0x29, 0x61, 0x00, 0x0E, 0x10, 0x00, 0x00]);
+    let mut page = Page::with_size(11905, 16837, 1440);
+    include_overlay(&mut page, &overlay, &ipo);
+    let g = &page.graphics[0];
+    assert_eq!((g.x, g.y, g.rotate), (10595, 3304, Some((90, 10595, 3604))));
+    assert_eq!(page.images[0].rotate, Some((90, 10595, 3604)));
+}
